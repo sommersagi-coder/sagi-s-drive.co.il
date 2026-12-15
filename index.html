@@ -11,6 +11,14 @@
 <meta property="og:description" content="שיעורי נהיגה סבלניים והכנה לטסט. שלחו הודעה ונתאם שיעור ראשון.">
 <meta property="og:url" content="https://sagi-s-drive.co.il/">
 <meta property="og:locale" content="he_IL">
+<!-- Google tag (gtag.js) – Google Ads -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=AW-17096464851"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'AW-17096464851');
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
@@ -319,10 +327,23 @@ $('#yr').textContent = new Date().getFullYear();
 $('#waTop').href = wa('היי שגיא, אשמח לתאם שיעור נהיגה');
 $('#fab').href = wa('היי שגיא, אשמח לפרטים על שיעורי נהיגה');
 
+// ===== מדידת המרות בגוגל אדס =====
+const CONV = 'AW-17096464851/KJN8CKSG9cwdENOzndg_';
+const track = cb => {
+  let done = false;
+  const go = () => { if (!done) { done = true; cb && cb(); } };
+  try { gtag('event', 'conversion', { send_to: CONV, event_callback: go }); } catch (_) {}
+  if (cb) setTimeout(go, 800); else done = true;
+};
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href*="wa.me"], a[href^="tel:"]');
+  if (a) track();
+});
+
 $('#f').addEventListener('submit', e => {
   e.preventDefault();
   const t = `היי שגיא, אשמח לתאם שיעור נהיגה.\nשם: ${$('#n').value}\nטלפון: ${$('#ph').value}\nרישיון: ${$('#lic').value}` + ($('#msg').value ? `\nהודעה: ${$('#msg').value}` : '');
-  location.href = wa(t);
+  track(() => { location.href = wa(t); });
 });
 }
 </script>
