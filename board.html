@@ -1550,7 +1550,7 @@ function bayFrame(b){
  return {pt:(s,d)=>roadAt(r,s,b.sign*(roadHalf(r)+d))};
 }
 const BAY_L=200,BAY_D=42,BAY_T=45;
-const bayLen=b=>b.kind==='park'?BAY_L+140:BAY_L;
+const bayLen=b=>b.len||(b.kind==='park'?BAY_L+140:BAY_L);
 function bayDepth(t,BAY_L){return BAY_D*Math.max(0,Math.min(1,Math.min(t+BAY_L/2,BAY_L/2-t)/BAY_T));}
 function drawBay(parent,b,ghost){
  const f=bayFrame(b);if(!f)return;const BAY_L=bayLen(b),park=b.kind==='park';
@@ -1583,20 +1583,43 @@ function drawBay(parent,b,ghost){
  }
  const hit=[];for(let t=-BAY_L/2;t<=BAY_L/2;t+=10)hit.push(f.pt(b.s+t,BAY_D/2));
  el('polyline',{points:P(hit),fill:'none',stroke:'transparent','stroke-width':BAY_D+10},g);
+ if(!ghost)for(const end of [-1,1]){
+  // ידית בקצה: גרירה מאריכה או מקצרת
+  const q=f.pt(b.s+end*(BAY_L/2-BAY_T/2),BAY_D/2),hg=el('g',{class:'bayh','data-id':b.id,'data-end':end,transform:`translate(${q.x} ${q.y})`,style:'cursor:ew-resize'},g);
+  el('circle',{r:22,fill:'transparent'},hg);
+  el('circle',{r:12,fill:'#fff',stroke:'#37474f','stroke-width':3},hg);
+  el('circle',{r:4,fill:'#37474f'},hg);
+ }
+}
+// הארכה/קיצור של מפרץ או חניה מהקצה
+function bayResize(b,end,p){
+ const f=bayFrame(b);if(!f)return false;
+ const L=bayLen(b);let bt=0,bd=1e9;
+ for(let t=-1400;t<=1400;t+=4){const d=dist(p,f.pt(b.s+t,BAY_D/2));if(d<bd){bd=d;bt=t;}}
+ const fixed=-end*L/2,eT=bt+end*BAY_T/2;
+ let nL=Math.abs(eT-fixed);
+ if(b.kind==='park'){const n=Math.max(1,Math.round((nL-2*BAY_T)/58));nL=2*BAY_T+n*58;}else nL=Math.max(170,nL);
+ nL=Math.min(1200,nL);
+ const ns=b.s+fixed+end*nL/2;
+ let lo,hi;
+ if(b.sc==='t'){lo=TJ.edge(b.a)+60;hi=1400;}else{const r=FREE.roads.find(x=>x.id===b.rid);lo=20;hi=r.len-20;}
+ if(ns-nL/2<lo||ns+nL/2>hi)return false;
+ if(nL===L&&Math.abs(ns-b.s)<.5)return false;
+ b.len=nL;b.s=ns;return true;
 }
 // איפה מפרץ ייפול אם משחררים כאן
-function bayAt(p,kind='bus'){const BAY_L=kind==='park'?200+140:200;
+function bayAt(p,kind='bus',len){const BAY_L=len||(kind==='park'?200+140:200);
  if(scene===TJ){
   const a=TJ.armOf(p);if(!a)return null;
   const o=TJ.armOff(a,p),hi=TJ.hiO(a),lo=TJ.loO(a);
   const sign=Math.abs(o-hi)<Math.abs(o-lo)?1:-1,edgeDist=sign>0?Math.abs(o-hi):Math.abs(o-lo);
   if(edgeDist>90)return null;
-  return {kind,sc:'t',a,sign,s:Math.max(TJ.edge(a)+BAY_L/2+60,Math.min(560,TJ.armDist(a,p)))};
+  return {kind,len,sc:'t',a,sign,s:Math.max(TJ.edge(a)+BAY_L/2+60,Math.min(560,TJ.armDist(a,p)))};
  }
  if(scene===FREE){
   let best=null;for(const r of FREE.roads){if(r.type==='area')continue;const pr=roadProj(r,p);if(pr.end)continue;const ed=Math.abs(Math.abs(pr.o)-roadHalf(r));if(ed<90&&(!best||ed<best.ed))best={r,pr,ed};}
   if(!best||best.r.len<BAY_L+60)return null;
-  return {kind,sc:'f',rid:best.r.id,sign:best.pr.o>=0?1:-1,s:Math.max(BAY_L/2+20,Math.min(best.r.len-BAY_L/2-20,best.pr.s))};
+  return {kind,len,sc:'f',rid:best.r.id,sign:best.pr.o>=0?1:-1,s:Math.max(BAY_L/2+20,Math.min(best.r.len-BAY_L/2-20,best.pr.s))};
  }
  return null;
 }
@@ -1696,10 +1719,10 @@ function buildTray(){
   curTab='road';
   trayItem(`<svg width="40" height="44" viewBox="-20 -22 40 44"><path d="M-18 -8 L-10 -18 L10 -18 L18 -8 Z" fill="#4b5056"/><rect x="-19" y="-8" width="38" height="28" fill="#4b5056"/><line x1="-18" y1="-8" x2="18" y2="-8" stroke="#fff" stroke-width="2" stroke-dasharray="4 3"/><text x="0" y="9" text-anchor="middle" font-size="12" font-weight="800" fill="#ffeb3b">BUS</text></svg>`,'גרור מפרץ אוטובוס לשפת הכביש',
    p=>{},p=>{gGhost.innerHTML='';const b=bayAt(p);if(b)drawBay(gGhost,b,true);},
-   (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=bayAt(p);if(!b){setHint('שחרר את המפרץ ליד שפת הכביש');return;}b.id=++uid;scene.bays.push(b);scene.drawMarks();renderAll();setHint('מפרץ אוטובוס הוצב · גרירה מזיזה אותו לאורך הכביש');});
+   (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=bayAt(p);if(!b){setHint('שחרר את המפרץ ליד שפת הכביש');return;}b.id=++uid;scene.bays.push(b);scene.drawMarks();renderAll();setHint('מפרץ אוטובוס הוצב · העיגולים בקצוות מאריכים ומקצרים · גרירה מזיזה אותו');});
   trayItem(`<svg width="40" height="44" viewBox="-20 -22 40 44"><path d="M-18 -8 L-10 -18 L10 -18 L18 -8 Z" fill="#4b5056"/><rect x="-19" y="-8" width="38" height="28" fill="#4b5056"/><line x1="-18" y1="-8" x2="18" y2="-8" stroke="#fff" stroke-width="2"/><rect x="-9" y="-1" width="18" height="18" rx="3" fill="#1565c0"/><text x="0" y="9" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="800" fill="#fff">P</text></svg>`,'גרור חניה לשפת הכביש',
    p=>{},p=>{gGhost.innerHTML='';const b=bayAt(p,'park');if(b)drawBay(gGhost,b,true);},
-   (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=bayAt(p,'park');if(!b){setHint('שחרר את החניה ליד שפת הכביש');return;}b.id=++uid;scene.bays.push(b);scene.drawMarks();renderAll();setHint('חניה הוצבה · גרור אליה רכבים · גרירה מזיזה אותה לאורך הכביש');});
+   (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=bayAt(p,'park');if(!b){setHint('שחרר את החניה ליד שפת הכביש');return;}b.id=++uid;scene.bays.push(b);scene.drawMarks();renderAll();setHint('חניה הוצבה · העיגולים בקצוות מאריכים ומקצרים · גרירה מזיזה אותה');});
  }
  applyTab();
 }
@@ -1714,7 +1737,7 @@ function applyTab(){
 $('trayTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{trayTab=b.dataset.tab;applyTab();});
 
 /* ---------- מגע ועט ---------- */
-const ptrs=new Map();let bayDrag=null,rstroke=null,slDrag=null,pinch=null,drag=null,stroke=null,primary=null,ignore=false,signDrag=null,lightDrag=null,pedDrag=null,xDrag=null;
+const ptrs=new Map();let bayRs=null,bayDrag=null,rstroke=null,slDrag=null,pinch=null,drag=null,stroke=null,primary=null,ignore=false,signDrag=null,lightDrag=null,pedDrag=null,xDrag=null;
 function eraseAt(p){for(let i=strokes.length-1;i>=0;i--){if(strokes[i].pts.some(q=>dist(q,p)<22)){strokes[i].el.remove();strokes.splice(i,1);}}}
 function pinchInfo(){const [a,b]=[...ptrs.values()];return {d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,mid:{clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2}};}
 document.addEventListener('contextmenu',e=>{if(e.target.closest('#svg,#tray,#stage'))e.preventDefault();});
@@ -1770,6 +1793,7 @@ svg.addEventListener('pointerdown',e=>{
    return;
   }
  }
+ {const bh=e.target.closest('.bayh');if(bh&&scene.bays){const b=scene.bays.find(x=>x.id===+bh.dataset.id);if(b){bayRs={b,end:+bh.dataset.end};return;}}}
  {const by=e.target.closest('.bay');if(by&&scene.bays){const b=scene.bays.find(x=>x.id===+by.dataset.id);if(b){bayDrag={b,start:p,moved:0};return;}}}
  if(scene===TJ){
   const pe=e.target.closest('.ped');
@@ -1830,9 +1854,10 @@ svg.addEventListener('pointermove',e=>{
   pd.u=Math.max(lo,Math.min(hi,TJ.armOff(pd.a,p)));pedDrag.far=far;renderPeds();if(pd.el)pd.el.setAttribute('opacity',far?.35:1);
   return;
  }
+ if(bayRs){if(bayResize(bayRs.b,bayRs.end,p))scene.drawMarks();return;}
  if(bayDrag){
   bayDrag.moved=Math.max(bayDrag.moved,dist(p,bayDrag.start));if(bayDrag.moved<8)return;
-  const nb=bayAt(p,bayDrag.b.kind);scene.bays=scene.bays.filter(x=>x!==bayDrag.b);bayDrag.to=nb;scene.drawMarks();gGhost.innerHTML='';if(nb)drawBay(gGhost,nb,true);
+  const nb=bayAt(p,bayDrag.b.kind,bayDrag.b.len);scene.bays=scene.bays.filter(x=>x!==bayDrag.b);bayDrag.to=nb;scene.drawMarks();gGhost.innerHTML='';if(nb)drawBay(gGhost,nb,true);
   return;
  }
  if(slDrag){
@@ -1921,6 +1946,12 @@ function endPointer(e){
   if(P.moved<8){P.p.dir*=-1;}
   else if(P.far||del){P.far=true;TJ.peds=TJ.peds.filter(q=>q!==P.p);}
   renderAll();if(P.moved<8)setHint('הולך הרגל הולך עכשיו לכיוון השני · כדי למחוק, גרור אותו לחניון');else if(P.far)setHint('הולך הרגל הוסר');return;
+ }
+ if(bayRs){
+  const b=bayRs.b;bayRs=null;
+  for(const c of [...cars])if(!scene.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}
+  cars.forEach(refreshPath);renderAll();
+  setHint(b.kind==='park'?`חניה ל-${Math.round((bayLen(b)-2*BAY_T)/58)} רכבים`:'אורך המפרץ עודכן');return;
  }
  if(bayDrag){
   const B=bayDrag;bayDrag=null;gGhost.innerHTML='';
