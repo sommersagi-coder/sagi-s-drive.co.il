@@ -76,7 +76,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
 @media (orientation:landscape){
  #trayTabs{left:10px;top:10px;bottom:auto;transform:none;flex-direction:column}
  #trayTabs .t{display:none}
- #tray{left:10px;top:50%;bottom:auto;transform:translateY(-50%);flex-direction:column;max-height:94%;overflow-y:auto;overflow-x:hidden;touch-action:pan-y}
+ #tray{left:10px;top:158px;bottom:auto;transform:none;flex-direction:column;max-height:calc(100% - 170px);overflow-y:auto;overflow-x:hidden;touch-action:pan-y} /* מתחת ללשוניות, עם גלילה אם צריך */
  #tray .tc{touch-action:pan-y}
  #tray .tl{display:none}
  #tray .tsep{width:auto;height:1px;margin:2px 4px}
@@ -1283,7 +1283,7 @@ function renderAll(){
  renderTargets();
  $('noPath').disabled=!sel()||!!anim;
  $('delCar').disabled=!sel()||!!anim;
- const u=$('undo');if(u)u.disabled=!strokes.length;
+ const u=$('undo');if(u)u.disabled=!strokes.length;const pc=$('penClear');if(pc)pc.disabled=!strokes.length;
  autoHint(n);
 }
 let hintTimer=null,firstHint=true;setTimeout(()=>{firstHint=false;autoHint(findConflicts().length);},6000);
@@ -2004,6 +2004,7 @@ const pt=$('penTools');
 PENS.forEach((col,i)=>{const b=document.createElement('button');b.className='sw pc'+(i?'':' on');b.style.background=col;b.onclick=()=>{penColor=col;setMode('pen');pt.querySelectorAll('.pc').forEach(x=>x.classList.toggle('on',x===b));};pt.appendChild(b);});
 const er=document.createElement('button');er.id='erase';er.textContent='🧽';er.title='מחק';er.onclick=()=>setMode(mode==='erase'?'pen':'erase');pt.appendChild(er);
 const un=document.createElement('button');un.id='undo';un.textContent='↶';un.title='בטל ציור';un.onclick=()=>{const s=strokes.pop();if(s)s.el.remove();renderAll();};pt.appendChild(un);
+const cl=document.createElement('button');cl.id='penClear';cl.textContent='🗑';cl.title='נקה את כל הציור';cl.onclick=()=>{strokes.forEach(s=>s.el.remove());strokes=[];renderAll();setHint('הציור נמחק');};pt.appendChild(cl);
 function setMode(m){
  if(m!=='route')routeCar=null;
  $('roadBtn').classList.toggle('on',m==='road'||(scene===TJ&&TJ.roadMode));
