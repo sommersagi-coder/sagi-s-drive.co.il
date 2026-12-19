@@ -58,6 +58,9 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
 #tray .tl{font-size:12px;opacity:.7;align-self:center;padding-inline-end:4px;white-space:nowrap}
 #drawPanel{display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#1c2620;border-radius:16px;padding:10px;box-shadow:0 8px 30px #0009;z-index:4;width:min(94%,440px);flex-direction:column;gap:8px}
 #drawPanel.open{display:flex}
+#rbPanel{display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#1c2620;border-radius:16px;padding:10px;box-shadow:0 8px 30px #0009;z-index:4;width:min(94%,440px);flex-direction:column;gap:8px}
+#rbPanel.open{display:flex}
+#rbPanel .rpRow button{flex:1 1 auto;font-size:15px}
 #drawPanel .rpRow button{flex:1 1 auto;font-size:15px}
 #roadPanel{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#1c2620;border-radius:16px;padding:10px;box-shadow:0 8px 30px #0009;z-index:4;width:min(94%,420px);flex-direction:column;gap:8px}
 #roadPanel.open{display:flex}
@@ -100,7 +103,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
   <button id="pen">✏️<span class="t"> עט</span></button>
   <div class="grp" id="penTools"></div>
   <div class="grp" id="buildTools">
-   <button data-tool="road">🛣<span class="t"> כביש</span></button><button data-tool="solid">━<span class="t"> קו רציף</span></button><button data-tool="dashed">┅<span class="t"> מקווקו</span></button><button data-tool="island">▬<span class="t"> שטח הפרדה</span></button><button data-tool="area">▭<span class="t"> משטח</span></button><button data-tool="xwalk">▦<span class="t"> מעבר חציה</span></button><button data-tool="stop">▌<span class="t"> קו עצירה</span></button>
+   <button data-tool="road">🛣<span class="t"> כביש</span></button><button data-tool="solid">━<span class="t"> קו רציף</span></button><button data-tool="dashed">┅<span class="t"> מקווקו</span></button><button data-tool="island">▬<span class="t"> שטח הפרדה</span></button><button data-tool="area">▭<span class="t"> משטח</span></button><button data-tool="xwalk">▦<span class="t"> מעבר חציה</span></button><button data-tool="stop">▌<span class="t"> קו עצירה</span></button><button data-tool="arrow">⬆<span class="t"> חץ</span></button><button data-tool="rb">⭕<span class="t"> כיכר</span></button>
   </div>
   <button id="danger">⚠️<span class="t"> סכנה</span></button>
   <button id="safe">✔<span class="t"> נכון</span></button>
@@ -109,7 +112,9 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
   <button id="more">☰<span class="t"> עוד</span></button>
   <div id="sceneMenu" class="pop">
    <button data-scene="round">⭕ כיכר דו-נתיבית</button>
+   <button data-scene="round1">⭕ כיכר חד-נתיבית</button>
    <button data-scene="t">⊤ צומת T</button>
+   <button data-scene="plus">✚ צומת רגיל</button>
    <button data-scene="free">✏️ כביש חופשי</button>
   </div>
   <div id="menu" class="pop">
@@ -126,6 +131,12 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
   <div id="tray"></div>
   <div id="bubbles"><button id="routeBubble">✍ צייר מסלול</button><button id="delBubble">🗑 הסר</button></div>
   <div id="view3d"><canvas id="c3d"></canvas><div class="v3top"><span id="v3label"></span><button id="v3close">✕ חזרה למפה</button></div></div>
+  <div id="rbPanel">
+   <div class="rpHead"><b>כיכר</b></div>
+   <div class="rpRow"><span>נתיבים בכיכר</span><button data-rn="1">1</button><button data-rn="2">2</button></div>
+   <div class="rpRow"><span>גודל</span><button data-rs="0">קטנה</button><button data-rs="1">גדולה</button></div>
+   <div class="rpRow"><button id="rbOk" class="on">✓ אישור</button><button id="rbDel">🗑 מחק כיכר</button></div>
+  </div>
   <div id="drawPanel">
    <div class="rpHead"><b id="dpTitle">כביש חדש</b></div>
    <div class="rpRow"><span>נתיבים לכל כיוון</span><button data-dn="1">1</button><button data-dn="2">2</button></div>
@@ -178,55 +189,117 @@ function grass(){
 const LABELS={1:'ימינה',2:'ישר',3:'שמאלה',4:'פרסה'};
 
 /* =====================================================================
-   סצנה 1: כיכר דו-נתיבית
+   סצנה 1: כיכר – מנוע כללי (נתיב אחד או שניים, כל מספר זרועות, פינות מעוגלות)
    ===================================================================== */
-const R_ISL=195,R_IN=220,R_MID=245,R_OUT=272,R_EDGE=300;
-const LW=44,HALF=88,IN_R=66,IN_L=22,OUT_L=-22,OUT_R=-66;
-const ARMS=[0,90,180,270];
-function polar(r,a){return {x:C+r*Math.cos(rad(a)),y:C-r*Math.sin(rad(a))};}
-function armU(a){return {x:Math.cos(rad(a)),y:-Math.sin(rad(a))};}
-function armN(a){return {x:Math.cos(rad(a+90)),y:-Math.sin(rad(a+90))};}
-function armPt(a,s,o){const u=armU(a),n=armN(a);return {x:C+s*u.x+o*n.x,y:C+s*u.y+o*n.y};}
-function armLocal(a,p){const u=armU(a),n=armN(a),dx=p.x-C,dy=p.y-C;return {s:dx*u.x+dy*u.y,o:dx*n.x+dy*n.y};}
-function angOf(p){return (deg(Math.atan2(-(p.y-C),p.x-C))+360)%360;}
-function angDiff(a,b){return Math.abs(((a-b)%360+540)%360-180);}
-function nearestArm(p){const g=angOf(p);let best=0,bd=999;ARMS.forEach((a,i)=>{const d=angDiff(g,a);if(d<bd){bd=d;best=i;}});return best;}
-const rot=a=>`rotate(${-a} ${C} ${C})`;
 let marked=true;
-function fillet(a,o,Rc,rho,dir){
- const oc=o+dir*rho,R=Rc+rho,sc=Math.sqrt(R*R-oc*oc);
- const ctr=armPt(a,sc,oc),T=armPt(a,sc,o),P={x:C+(ctr.x-C)*Rc/R,y:C+(ctr.y-C)*Rc/R};
+const RB_CR=70; // רדיוס הפינה המעוגלת בין הזרוע לכיכר
+function rbNew(cx,cy,n,big=true){
+ const isl=n===2?(big?195:150):(big?150:110);
+ const R=n===2?{isl,in:isl+25,mid:isl+50,out:isl+77,edge:isl+105}:{isl,in:isl+28,out:isl+28,edge:isl+56};
+ return {cx,cy,n,big,R,arms:[]};
+}
+const rbU=a=>({x:Math.cos(rad(a)),y:-Math.sin(rad(a))}),rbN=a=>({x:Math.cos(rad(a+90)),y:-Math.sin(rad(a+90))});
+function rbPt(rb,a,s,o){const u=rbU(a),n=rbN(a);return {x:rb.cx+s*u.x+o*n.x,y:rb.cy+s*u.y+o*n.y};}
+function rbLocal(rb,a,p){const u=rbU(a),n=rbN(a),dx=p.x-rb.cx,dy=p.y-rb.cy;return {s:dx*u.x+dy*u.y,o:dx*n.x+dy*n.y};}
+function rbAng(rb,p){return (deg(Math.atan2(-(p.y-rb.cy),p.x-rb.cx))+360)%360;}
+function rbPolar(rb,r,a){return {x:rb.cx+r*Math.cos(rad(a)),y:rb.cy-r*Math.sin(rad(a))};}
+function angDiff(a,b){return Math.abs(((a-b)%360+540)%360-180);}
+function rbFillet(rb,a,o,Rc,rho,dir){
+ const oc=o+dir*rho,R=Rc+rho,sc=Math.sqrt(Math.max(0,R*R-oc*oc));
+ const ctr=rbPt(rb,a,sc,oc),T=rbPt(rb,a,sc,o),P={x:rb.cx+(ctr.x-rb.cx)*Rc/R,y:rb.cy+(ctr.y-rb.cy)*Rc/R};
  return {ctr,T,P};
 }
-function exitOrder(ai){const res={};ARMS.map((a,i)=>{let t=a;while(t<=ARMS[ai]+5)t+=360;return {i,t};}).sort((x,y)=>x.t-y.t).forEach((e,k)=>res[e.i]=k+1);return res;}
+// מילוי הפינה המעוגלת (אספלט או מדרכה) בצד אחד של זרוע
+function rbCorner(rb,arm,side,extra){
+ const o=side*(arm.half+extra),f=rbFillet(rb,arm.ang,o,rb.R.edge+extra,RB_CR-extra,side);
+ const oi=o-side*4,Ts=rbLocal(rb,arm.ang,f.T).s; // נכנס קצת לתוך הזרוע כדי שלא יישאר קו דק
+ return [rbPt(rb,arm.ang,0,oi),rbPt(rb,arm.ang,Ts+2,oi),rbPt(rb,arm.ang,Ts+2,o),f.T,...arcPts(f.ctr,f.T,f.P),{x:rb.cx,y:rb.cy}];
+}
+const ptsStr=a=>a.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ');
+function rbDraw(rb,layer,parent=gScene){
+ const R=rb.R;
+ if(layer==='side'){
+  el('circle',{cx:rb.cx,cy:rb.cy,r:R.edge+SW,fill:'#cfcabd'},parent);
+  for(const a of rb.arms)for(const sd of [1,-1])el('polygon',{points:ptsStr(rbCorner(rb,a,sd,SW)),fill:'#cfcabd'},parent);
+ }else if(layer==='asph'){
+  el('circle',{cx:rb.cx,cy:rb.cy,r:R.edge,fill:'#4b5056'},parent);
+  for(const a of rb.arms)for(const sd of [1,-1])el('polygon',{points:ptsStr(rbCorner(rb,a,sd,0)),fill:'#4b5056'},parent);
+ }else{
+  if(rb.n===2)el('circle',{cx:rb.cx,cy:rb.cy,r:R.mid,fill:'none',stroke:'#fff','stroke-width':4,'stroke-dasharray':'22 18',opacity:.9},parent);
+  el('circle',{cx:rb.cx,cy:rb.cy,r:R.isl,fill:'#6aa84a',stroke:'#fff','stroke-width':10},parent);
+  el('circle',{cx:rb.cx,cy:rb.cy,r:R.isl,fill:'none',stroke:'#d32f2f','stroke-width':10,'stroke-dasharray':'18 18'},parent);
+  const k=R.isl/195;
+  [[0,0,46],[-70,-50,26],[75,40,30],[40,-85,22],[-60,70,24],[90,-30,16]].forEach(([x,y,r])=>el('circle',{cx:rb.cx+x*k,cy:rb.cy+y*k,r:r*k,fill:'#3f7f2c'},parent));
+ }
+}
+// האם הנקודה בתוך הכיכר עצמה (כולל הפינות המעוגלות)
+function rbOn(rb,p,m=3){
+ const d=Math.hypot(p.x-rb.cx,p.y-rb.cy);
+ if(d<rb.R.isl+6)return false;
+ if(d<=rb.R.edge-m)return true;
+ for(const a of rb.arms){
+  const l=rbLocal(rb,a.ang,p);
+  for(const sd of [1,-1]){
+   const f=rbFillet(rb,a.ang,sd*a.half,rb.R.edge,RB_CR,sd),Ts=rbLocal(rb,a.ang,f.T).s;
+   if(l.s>0&&l.s<=Ts&&l.o*sd>=a.half-1&&l.o*sd<=a.half+RB_CR&&dist(p,f.ctr)>=RB_CR+m)return true;
+  }
+ }
+ return false;
+}
+// סדר היציאות לפי כיוון הנסיעה בכיכר (נגד כיוון השעון)
+function rbOrder(rb,fromAng){const res={};rb.arms.map((a,i)=>{let t=a.ang;while(t<=fromAng+5)t+=360;return {i,t};}).sort((x,y)=>x.t-y.t).forEach((e,k)=>res[e.i]=k+1);return res;}
+// מסלול בתוך הכיכר: כניסה מזרוע (או מנקודה בטבעת) ועד היציאה לזרוע ei
+function rbRoute(rb,from,ei,hl){
+ const R=rb.R,pts=[];let th0,rStart;
+ if(from.arm!=null){
+  const arm=rb.arms[from.arm],Rc=rb.n===1?R.in:(from.right?R.out:R.in),f=rbFillet(rb,arm.ang,from.o,Rc,from.right||rb.n===1?60:80,1);
+  pts.push(...linePts(from.p,f.T),...arcPts(f.ctr,f.T,f.P));th0=rbAng(rb,f.P);rStart=Rc;
+ }else{pts.push(from.p);th0=from.g;rStart=from.r;}
+ const ea=rb.arms[ei],oOut=Math.min(...ea.outs),fo=rbFillet(rb,ea.ang,oOut,R.out,60,-1);
+ let th1=rbAng(rb,fo.P);while(th1<=th0+8)th1+=360;
+ const span=th1-th0,lc=rStart===R.out?0:Math.min(45,span*0.6),step=deg(5/R.out);
+ const ringStart=pts.length;let lcStart=null;
+ for(let th=th0+step;th<th1;th+=step){
+  const inLc=lc&&th>th1-lc;
+  if(inLc&&lcStart==null)lcStart=pts.length;
+  pts.push(rbPolar(rb,inLc?rStart+(R.out-rStart)*ease((th-(th1-lc))/lc):rStart,th));
+ }
+ const ringEnd=pts.length,ctr={x:rb.cx,y:rb.cy};
+ let give=0;for(let i=0;i<ringStart;i++){if(dist(pts[i],ctr)<=R.edge+hl+9){give=i;break;}}
+ pts.push(...arcPts(fo.ctr,fo.P,fo.T));
+ return {pts,seg:{ringStart,lcStart:lcStart??ringEnd,ringEnd,give},exit:{a:ea,o:oOut,T:fo.T}};
+}
 const R_REASON=['רכב שנכנס לכיכר נותן זכות קדימה לרכב שכבר נוסע בתוכה','רכב שעובר לנתיב החיצוני נותן זכות קדימה למי שכבר נוסע בו','הרכב שמגיע אחרון ממתין'];
+function rbRank(c,i){const s=c.path.seg;if(s.ringStart==null)return 0;if(i<s.ringStart)return 0;if(s.lcStart<s.ringEnd&&i>=s.lcStart&&i<s.ringEnd)return 1;if(i>=s.ringEnd+12)return 3;return 2;}
 
-const ROUND={
- name:'round',home:{x:C-450,y:C-450,w:900},signs:null,
+function makeRoundScene(n){
+ const rb=rbNew(C,C,n,true),half=n===2?88:44,ins=n===2?[22,66]:[22],outs=n===2?[-22,-66]:[-22];
+ rb.arms=[0,90,180,270].map(ang=>({ang,half,ins,outs}));
+ const R=rb.R;
+ return {
+ name:n===2?'round':'round1',home:{x:C-450,y:C-450,w:900},signs:null,rb,
+ nearestArm(p){const g=rbAng(rb,p);let best=0,bd=999;rb.arms.forEach((a,i)=>{const d=angDiff(g,a.ang);if(d<bd){bd=d;best=i;}});return best;},
  draw(){
   grass();
-  ARMS.forEach(a=>{const g=el('g',{transform:rot(a)},gScene);el('rect',{x:C,y:C-HALF-SW,width:1400,height:2*(HALF+SW),fill:'#cfcabd'},g);});
-  el('circle',{cx:C,cy:C,r:R_EDGE+SW,fill:'#cfcabd'},gScene);
-  ARMS.forEach(a=>{const g=el('g',{transform:rot(a)},gScene);el('rect',{x:C,y:C-HALF,width:1400,height:2*HALF,fill:'#4b5056'},g);});
-  el('circle',{cx:C,cy:C,r:R_EDGE,fill:'#4b5056'},gScene);
-  el('circle',{cx:C,cy:C,r:R_MID,fill:'none',stroke:'#fff','stroke-width':4,'stroke-dasharray':'22 18',opacity:.9},gScene);
-  ARMS.forEach(a=>{
-   const g=el('g',{transform:rot(a)},gScene),s0=C+R_EDGE+14;
-   el('line',{x1:s0,y1:C,x2:C+1400,y2:C,stroke:'#fff','stroke-width':5},g);
-   el('line',{x1:s0+40,y1:C-LW,x2:C+1400,y2:C-LW,stroke:'#fff','stroke-width':4,'stroke-dasharray':'24 20'},g);
-   el('line',{x1:s0+40,y1:C+LW,x2:C+1400,y2:C+LW,stroke:'#fff','stroke-width':4,'stroke-dasharray':'24 20'},g);
-  });
-  el('circle',{cx:C,cy:C,r:R_ISL,fill:'#6aa84a',stroke:'#fff','stroke-width':10},gScene);
-  el('circle',{cx:C,cy:C,r:R_ISL,fill:'none',stroke:'#d32f2f','stroke-width':10,'stroke-dasharray':'18 18'},gScene);
-  [[0,0,46],[-70,-50,26],[75,40,30],[40,-85,22],[-60,70,24],[90,-30,16]].forEach(([x,y,r])=>el('circle',{cx:C+x,cy:C+y,r,fill:'#3f7f2c'},gScene));
+  const rect=(a,h,fill)=>{const p=[rbPt(rb,a,0,-h),rbPt(rb,a,1400,-h),rbPt(rb,a,1400,h),rbPt(rb,a,0,h)];el('polygon',{points:ptsStr(p),fill},gScene);};
+  for(const a of rb.arms)rect(a.ang,half+SW,'#cfcabd');
+  rbDraw(rb,'side');
+  for(const a of rb.arms)rect(a.ang,half,'#4b5056');
+  rbDraw(rb,'asph');
+  for(const a of rb.arms){
+   const s0=R.edge+14,ln=(o,s,w,dash)=>{const p=rbPt(rb,a.ang,s,o),q=rbPt(rb,a.ang,1400,o);el('line',{x1:p.x,y1:p.y,x2:q.x,y2:q.y,stroke:'#fff','stroke-width':w,'stroke-dasharray':dash||'none'},gScene);};
+   ln(0,s0,5);
+   if(n===2){ln(-LW,s0+40,4,'24 20');ln(LW,s0+40,4,'24 20');}
+  }
+  rbDraw(rb,'top');
  },
  drawMarks(){
   gMarks.innerHTML='';
-  if(!marked)return;
-  for(const a of ARMS){
-   const u=armU(a),h=headingOf(-u.x,-u.y);
-   for(const [o,side] of [[IN_R,1],[IN_L,-1]]){
-    const p=armPt(a,R_EDGE+52,o);
+  if(!marked||n!==2)return;
+  for(const a of rb.arms){
+   const u=rbU(a.ang),h=headingOf(-u.x,-u.y);
+   for(const [o,side] of [[66,1],[22,-1]]){
+    const p=rbPt(rb,a.ang,R.edge+52,o);
     const g=el('g',{transform:`translate(${p.x} ${p.y}) rotate(${h})`,opacity:.9},gMarks);
     el('path',{d:'M0 22 V-4',stroke:'#fff','stroke-width':5,fill:'none'},g);
     el('path',{d:'M-8 -4 L0 -20 L8 -4 Z',fill:'#fff'},g);
@@ -236,115 +309,100 @@ const ROUND={
   }
  },
  onRoad(p){
-  const d=dist(p,CTR);
-  if(d<R_ISL+6)return false;
-  if(d<=R_EDGE-3)return true;
-  for(const a of ARMS){const l=armLocal(a,p);if(l.s>0&&Math.abs(l.o)<=HALF-3)return true;}
+  if(rbOn(rb,p))return true;
+  if(Math.hypot(p.x-C,p.y-C)<R.isl+6)return false;
+  for(const a of rb.arms){const l=rbLocal(rb,a.ang,p);if(l.s>0&&Math.abs(l.o)<=half-3)return true;}
   return false;
  },
  state(c){
   const p={x:c.x,y:c.y},d=dist(p,CTR);
-  if(d>R_EDGE+4){
-   const ai=nearestArm(p),l=armLocal(ARMS[ai],p);
-   const o=[IN_R,IN_L,OUT_L,OUT_R].reduce((b,v)=>Math.abs(v-l.o)<Math.abs(b-l.o)?v:b);
-   return {type:'arm',ai,o,lane:o>0?'in':'out',right:o===IN_R,s:l.s};
+  if(d>R.edge+4){
+   const ai=this.nearestArm(p),l=rbLocal(rb,rb.arms[ai].ang,p);
+   const o=[...ins,...outs].reduce((b,v)=>Math.abs(v-l.o)<Math.abs(b-l.o)?v:b);
+   return {type:'arm',ai,o,lane:o>0?'in':'out',right:o===Math.max(...ins),s:l.s};
   }
-  return {type:'ring',g:angOf(p),r:Math.abs(d-R_IN)<Math.abs(d-R_OUT)?R_IN:R_OUT};
+  return {type:'ring',g:rbAng(rb,p),r:n===1?R.in:(Math.abs(d-R.in)<Math.abs(d-R.out)?R.in:R.out)};
  },
  snap(c){
   const st=this.state(c);
   if(st.type==='arm'){
-   const a=ARMS[st.ai],s=Math.max(st.s,R_EDGE+DIM[c.type||'car'].l/2+17),q=armPt(a,s,st.o),u=armU(a);
+   const a=rb.arms[st.ai].ang,s=Math.max(st.s,R.edge+DIM[c.type||'car'].l/2+17),q=rbPt(rb,a,s,st.o),u=rbU(a);
    c.x=q.x;c.y=q.y;c.rot=st.lane==='in'?headingOf(-u.x,-u.y):headingOf(u.x,u.y);
   }else{
-   const q=polar(st.r,st.g);c.x=q.x;c.y=q.y;c.rot=headingOf(-Math.sin(rad(st.g)),-Math.cos(rad(st.g)));
+   const q=rbPolar(rb,st.r,st.g);c.x=q.x;c.y=q.y;c.rot=headingOf(-Math.sin(rad(st.g)),-Math.cos(rad(st.g)));
   }
  },
  highlight(p,color){
   gHL.innerHTML='';
   if(!p||!this.onRoad(p))return;
   const st=this.state(p);
-  if(st.type==='arm'){const g=el('g',{transform:rot(ARMS[st.ai])},gHL);el('rect',{x:C+R_EDGE,y:C-st.o-LW/2,width:1400,height:LW,fill:color,opacity:.35},g);}
-  else el('circle',{cx:C,cy:C,r:st.r===R_IN?(R_ISL+R_MID)/2:(R_MID+R_EDGE)/2,fill:'none',stroke:color,'stroke-width':st.r===R_IN?48:53,opacity:.35},gHL);
+  if(st.type==='arm'){const a=rb.arms[st.ai].ang,q=[rbPt(rb,a,R.edge,st.o-LW/2),rbPt(rb,a,1400,st.o-LW/2),rbPt(rb,a,1400,st.o+LW/2),rbPt(rb,a,R.edge,st.o+LW/2)];el('polygon',{points:ptsStr(q),fill:color,opacity:.35},gHL);}
+  else if(n===1)el('circle',{cx:C,cy:C,r:(R.isl+R.edge)/2,fill:'none',stroke:color,'stroke-width':R.edge-R.isl,opacity:.35},gHL);
+  else el('circle',{cx:C,cy:C,r:st.r===R.in?(R.isl+R.mid)/2:(R.mid+R.edge)/2,fill:'none',stroke:color,'stroke-width':st.r===R.in?48:53,opacity:.35},gHL);
  },
  routable(c){const st=this.state(c);return !(st.type==='arm'&&st.lane==='out');},
  allowed(c,exit){
   const st=this.state(c);
-  if(!marked||st.type!=='arm'||st.lane!=='in')return true;
-  const k=exitOrder(st.ai)[exit];
+  if(n!==2||!marked||st.type!=='arm'||st.lane!=='in')return true;
+  const k=rbOrder(rb,rb.arms[st.ai].ang)[exit];
   return st.right?(k===1||k===2):(k>=2);
  },
  notAllowedMsg(c){return this.state(c).right?'מהנתיב הימני מותר רק ימינה וישר':'מהנתיב השמאלי מותר רק ישר, שמאלה ופרסה';},
  exits(c){
-  const st=this.state(c);let order;
-  if(st.type==='arm')order=exitOrder(st.ai);
-  else{order={};ARMS.map((a,i)=>{let t=a;while(t<=st.g+8)t+=360;return {i,t};}).sort((x,y)=>x.t-y.t).forEach((e,k)=>order[e.i]=k+1);}
-  return ARMS.map((a,i)=>({id:i,pos:armPt(a,440,-LW),label:st.type==='arm'?LABELS[order[i]]:'יציאה '+order[i]}));
+  const st=this.state(c),order=rbOrder(rb,st.type==='arm'?rb.arms[st.ai].ang:st.g+3);
+  return rb.arms.map((a,i)=>({id:i,pos:rbPt(rb,a.ang,440,-half/2),label:st.type==='arm'?LABELS[order[i]]:'יציאה '+order[i]}));
  },
  buildPath(c){
   if(c.exit==null)return null;
   const st=this.state(c);
   if(st.type==='arm'&&st.lane==='out')return null;
-  let pts=[],th0,rStart;
-  if(st.type==='arm'){
-   const a=ARMS[st.ai],Rc=st.right?R_OUT:R_IN,f=fillet(a,st.o,Rc,st.right?60:80,1);
-   pts.push(...linePts({x:c.x,y:c.y},f.T),...arcPts(f.ctr,f.T,f.P));
-   th0=angOf(f.P);rStart=Rc;
-  }else{pts.push({x:c.x,y:c.y});th0=st.g;rStart=st.r;}
-  const ea=ARMS[c.exit],fo=fillet(ea,OUT_R,R_OUT,60,-1);
-  let th1=angOf(fo.P);while(th1<=th0+8)th1+=360;
-  const span=th1-th0,lc=rStart===R_OUT?0:Math.min(45,span*0.6),step=deg(5/R_OUT);
-  const ringStart=pts.length;let lcStart=null;
-  for(let th=th0+step;th<th1;th+=step){
-   const inLc=lc&&th>th1-lc;
-   if(inLc&&lcStart==null)lcStart=pts.length;
-   pts.push(polar(inLc?rStart+(R_OUT-rStart)*ease((th-(th1-lc))/lc):rStart,th));
-  }
-  const ringEnd=pts.length;
-  let give=0;for(let i=0;i<ringStart;i++){if(dist(pts[i],CTR)<=R_EDGE+DIM[c.type].l/2+9){give=i;break;}}
-  pts.push(...arcPts(fo.ctr,fo.P,fo.T),...linePts(fo.T,armPt(ea,650,OUT_R)));
-  pts.seg={ringStart,lcStart:lcStart??ringEnd,ringEnd,give};
+  const from=st.type==='arm'?{arm:st.ai,o:st.o,right:st.right,p:{x:c.x,y:c.y}}:{p:{x:c.x,y:c.y},g:st.g,r:st.r};
+  const rt=rbRoute(rb,from,c.exit,DIM[c.type].l/2),pts=rt.pts;
+  pts.push(...linePts(rt.exit.T,rbPt(rb,rt.exit.a.ang,650,rt.exit.o)));
+  pts.seg=rt.seg;
   return pts;
  },
- rankAt(c,i){const s=c.path.seg;if(i<s.ringStart)return 0;if(s.lcStart<s.ringEnd&&i>=s.lcStart&&i<s.ringEnd)return 1;return 2;},
+ rankAt:rbRank,
  yieldRule(q){
-  const ra=this.rankAt(q.A,q.ka),rb=this.rankAt(q.B,q.kb);
-  const aYields=ra<rb||(ra===rb&&q.tA>=q.tB);
-  const r=Math.min(ra,rb);
-  return {aYields,why:ra===rb?R_REASON[2]:R_REASON[r],stopKind:ra===rb?2:r};
+  const ra=Math.min(2,this.rankAt(q.A,q.ka)),rb2=Math.min(2,this.rankAt(q.B,q.kb));
+  const aYields=ra<rb2||(ra===rb2&&q.tA>=q.tB);
+  const r=Math.min(ra,rb2);
+  return {aYields,why:ra===rb2?R_REASON[2]:R_REASON[r],stopKind:ra===rb2?2:r};
  },
  stopAt(Y,kind,dY){const sg=Y.path.seg;return kind===0?Y._L[sg.give]:kind===1?Y._L[sg.lcStart]-5:dY-45;},
  mustStop(){return false;},
  init(){}
-};
+ };
+}
+const LW=44;
+const ROUND=makeRoundScene(2),ROUND1=makeRoundScene(1);
 
 /* =====================================================================
-   סצנה 2: צומת T גמיש – לכל זרוע: מספר נתיבים, דו סטרי / חד סטרי, חצים בנתיבים
+   סצנה 2: צומת גמיש – T (3 זרועות) או + (4 זרועות)
+   לכל זרוע: מספר נתיבים, דו סטרי / חד סטרי, חצים בנתיבים
    ===================================================================== */
 const LWT=50,CR=90; // CR = רדיוס אבן השפה בפינות הצומת
-const T_ARMS=['E','W','S'];
-const ARM_NAME={E:'הכביש מימין',W:'הכביש משמאל',S:'הכביש למטה'};
-const MOVE={EW:'S',ES:'L',WE:'S',WS:'R',SE:'R',SW:'L'};
+const ARM_NAME={E:'הכביש מימין',W:'הכביש משמאל',S:'הכביש למטה',N:'הכביש למעלה'};
+const MOVE={EW:'S',ES:'L',EN:'R',WE:'S',WS:'R',WN:'L',SE:'R',SW:'L',SN:'S',NS:'S',NE:'L',NW:'R'};
 const MOVE_NAME={S:'ישר',L:'שמאלה',R:'ימינה'};
-const IN_ROT={E:-90,W:90,S:0};
-const RIGHT_OF={W:'S',S:'E',E:null}; // מי מגיע מימינך
+const IN_ROT={E:-90,W:90,S:0,N:180};
+const RIGHT_OF={W:'S',S:'E',E:'N',N:'W'}; // מי מגיע מימינך
 const SIGN_NAME={yield:'תן זכות קדימה',stop:'עצור'};
 const dirVec=r=>({x:Math.sin(rad(r)),y:-Math.cos(rad(r))});
 
-const TJ={
- name:'t',home:{x:C-400,y:C-330,w:800},phone:.7,boxRules:true,
- signs:{E:null,W:null,S:null},
- cfg:{main:{n:1,dir:'two',median:'dash',gap:true},S:{n:1,dir:'two',median:'dash'}},
- cross:{E:null,W:null,S:null},
- bays:[],
- stopLines:{E:null,W:null,S:null}, // קו עצירה שהמשתמש הציב (מרחק מהצומת) // מיקום מעבר חציה לאורך כל כביש (null = אין)
- peds:[],                       // הולכי רגל: {id,a,u,dir} // median: dash / line / island · gap: פתוח מול הכביש למטה
- lights:{E:null,W:null,S:null}, // מצב רמזור לכל כניסה: red / redyellow / green / yellow / flash
- // main.dir: two / east (→) / west (←)
- arrows:{E:{},W:{},S:{}},
+function makeJunction(withN){
+ const K=()=>withN?{E:null,W:null,S:null,N:null}:{E:null,W:null,S:null};
+ return {
+ name:withN?'plus':'t',arms:withN?['E','W','S','N']:['E','W','S'],
+ home:withN?{x:C-450,y:C-450,w:900}:{x:C-400,y:C-330,w:800},phone:.7,boxRules:true,
+ signs:K(),cross:K(),stopLines:K(),lights:K(),
+ cfg:{main:{n:1,dir:'two',median:'dash',gap:true},S:{n:1,dir:'two',median:'dash'},N:{n:1,dir:'two',median:'dash'}},
+ bays:[],peds:[],
+ arrows:withN?{E:{},W:{},S:{},N:{}}:{E:{},W:{},S:{}},
  roadMode:false,
+ side(a){return a==='S'||a==='N';},
  armCfg(a){
-  if(a==='S')return this.cfg.S;
+  if(this.side(a))return this.cfg[a];
   const m=this.cfg.main;
   if(m.dir==='two')return {n:m.n,dir:'two'};
   // east: נוסעים משמאל לימין → המערבי נכנס לצומת, המזרחי יוצא
@@ -352,7 +410,6 @@ const TJ={
  },
  nIn(a){const c=this.armCfg(a);return c.dir==='out'?0:c.n;},
  nOut(a){const c=this.armCfg(a);return c.dir==='in'?0:c.n;},
- // מיקום נתיב לרוחב הכביש: חיובי = צד הכניסה. חד סטרי ממורכז על ציר הכביש
  laneO(a,dir,i){
   const c=this.armCfg(a),L=LWT,n=c.n;
   if(c.dir==='two')return dir==='in'?(i+.5)*L:-(i+.5)*L;
@@ -362,17 +419,18 @@ const TJ={
  loO(a){return -this.hiO(a);},
  geo(){
   const eN=C-this.hiO('E'),eS=C-this.loO('E'),wN=C+this.loO('W'),wS=C+this.hiO('W'),sL=-this.loO('S'),sR=this.hiO('S');
-  return {eN,eS,wN,wS,sL,sR,bN:Math.min(eN,wN,C),bS:Math.max(eS,wS,C)};
+  const nW=withN?this.hiO('N'):0,nE=withN?-this.loO('N'):0;
+  return {eN,eS,wN,wS,sL,sR,nW,nE,xL:C-Math.max(sL,nW),xR:C+Math.max(sR,nE),bN:Math.min(eN,wN,C),bS:Math.max(eS,wS,C)};
  },
- edge(a){const G=this.geo();return a==='E'?G.sR:a==='W'?G.sL:G.bS-C;},
- xy(a,s,o){return a==='E'?{x:C+s,y:C-o}:a==='W'?{x:C-s,y:C+o}:{x:C+o,y:C+s};},
- armDist(a,p){return a==='E'?p.x-C:a==='W'?C-p.x:p.y-C;},
- armOff(a,p){return a==='E'?C-p.y:a==='W'?p.y-C:p.x-C;},
- avail(a){return T_ARMS.filter(b=>b!==a&&this.nOut(b)>0).map(b=>({b,m:MOVE[a+b]}));},
- // קו רציף או שטח הפרדה באמצע הכביש הראשי חוסמים פניות שמאלה שחוצות אותו
+ edge(a){const G=this.geo();return a==='E'?G.xR-C:a==='W'?C-G.xL:a==='S'?G.bS-C:C-G.bN;},
+ xy(a,s,o){return a==='E'?{x:C+s,y:C-o}:a==='W'?{x:C-s,y:C+o}:a==='S'?{x:C+o,y:C+s}:{x:C-o,y:C-s};},
+ armDist(a,p){return a==='E'?p.x-C:a==='W'?C-p.x:a==='S'?p.y-C:C-p.y;},
+ armOff(a,p){return a==='E'?C-p.y:a==='W'?p.y-C:a==='S'?p.x-C:C-p.x;},
+ avail(a){return this.arms.filter(b=>b!==a&&this.nOut(b)>0).map(b=>({b,m:MOVE[a+b]}));},
+ // קו רציף או שטח הפרדה באמצע הכביש הראשי חוסמים כל תנועה שחוצה אותו
  median(){return this.cfg.main.dir==='two'?this.cfg.main.median:'none';},
  gapOpen(){const m=this.median();return m==='none'||m==='dash'||this.cfg.main.gap;},
- blocked(a,b){return !this.gapOpen()&&(a+b==='ES'||a+b==='SW');},
+ blocked(a,b){return !this.gapOpen()&&['ES','SW','NE','WN','NS','SN'].includes(a+b);},
  availOk(a){return this.avail(a).filter(x=>!this.blocked(a,x.b));},
  options(a){
   const av=this.availOk(a).map(x=>x.m),order=['L','S','R'].filter(m=>av.includes(m)),out=[];
@@ -387,50 +445,50 @@ const TJ={
   return s||pick(av);
  },
  rects(G){
-  return [
+  const r=[
    {x:C,y:G.eN,w:3000,h:G.eS-G.eN,side:'ns'},
    {x:C-2400,y:G.wN,w:2400,h:G.wS-G.wN,side:'ns'},
    {x:C-G.sL,y:C,w:G.sL+G.sR,h:2400,side:'ew'},
-   {x:C-G.sL,y:G.bN,w:G.sL+G.sR,h:G.bS-G.bN,side:'all'},
-  ].filter(r=>r.w>0&&r.h>0);
+   {x:G.xL,y:G.bN,w:G.xR-G.xL,h:G.bS-G.bN,side:'all'},
+  ];
+  if(withN)r.push({x:C-G.nW,y:C-2400,w:G.nW+G.nE,h:2400,side:'ew'});
+  return r.filter(q=>q.w>0&&q.h>0);
  },
  fillets(G){
-  return [{cx:C+G.sR,cy:G.eS,sx:1},{cx:C-G.sL,cy:G.wS,sx:-1}];
+  const f=[{cx:C+G.sR,cy:G.eS,sx:1,sy:1},{cx:C-G.sL,cy:G.wS,sx:-1,sy:1}];
+  if(withN)f.push({cx:C+G.nE,cy:G.eN,sx:1,sy:-1},{cx:C-G.nW,cy:G.wN,sx:-1,sy:-1});
+  return f;
  },
  draw(){
-  const G=this.geo(),L=LWT;
+  const G=this.geo(),P=a=>a.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ');
   grass();
   for(const r of this.rects(G)){
    const e=SW;el('rect',{x:r.x-(r.side!=='ns'?e:0),y:r.y-(r.side!=='ew'?e:0),width:r.w+(r.side!=='ns'?2*e:0),height:r.h+(r.side!=='ew'?2*e:0),fill:'#cfcabd'},gScene);
   }
   for(const r of this.rects(G))el('rect',{x:r.x,y:r.y,width:r.w,height:r.h,fill:'#4b5056'},gScene);
-  for(const f of this.fillets(G)){
-   const {cx,cy,sx}=f,ox=cx+sx*CR,oy=cy+CR,ri=CR-SW;
-   // מדרכה מעוגלת לאורך הפינה
-   el('path',{d:`M ${cx+sx*CR} ${cy} A ${CR} ${CR} 0 0 ${sx>0?0:1} ${cx} ${cy+CR} L ${cx+sx*SW} ${cy+CR} A ${ri} ${ri} 0 0 ${sx>0?1:0} ${cx+sx*CR} ${cy+SW} Z`,fill:'#cfcabd'},gScene);
-   el('path',{d:`M ${cx} ${cy} L ${cx+sx*CR} ${cy} A ${CR} ${CR} 0 0 ${sx>0?0:1} ${cx} ${cy+CR} Z`,fill:'#4b5056'},gScene);
+  for(const {cx,cy,sx,sy} of this.fillets(G)){
+   const ctr={x:cx+sx*CR,y:cy+sy*CR},A={x:cx+sx*CR,y:cy},B={x:cx,y:cy+sy*CR},A2={x:cx+sx*CR,y:cy+sy*SW},B2={x:cx+sx*SW,y:cy+sy*CR};
+   el('polygon',{points:P([...arcPts(ctr,A,B),...arcPts(ctr,B2,A2)]),fill:'#cfcabd'},gScene);   // מדרכה מעוגלת
+   el('polygon',{points:P([{x:cx,y:cy},...arcPts(ctr,A,B)]),fill:'#4b5056'},gScene);           // כביש בפינה
   }
-  for(const a of T_ARMS){
+  for(const a of this.arms){
    const s0=this.edge(a)+14,c=this.armCfg(a),line=(o,dash,w=4)=>{const p=this.xy(a,s0,o),q=this.xy(a,3000,o);el('line',{x1:p.x,y1:p.y,x2:q.x,y2:q.y,stroke:'#fff','stroke-width':w,'stroke-dasharray':dash||'none'},gScene);};
    if(c.dir==='two'){
-    if(a==='S'){
-     const sm=this.cfg.S.median;
+    if(this.side(a)){
+     const sm=this.cfg[a].median;
      if(sm==='dash')line(0,'26 20',5);
      else if(sm==='line')line(0,null,6);
-     else islandShape(C,G.bS+30,C,3600);
+     else if(a==='S')islandShape(C,G.bS+30,C,3600);else islandShape(C,-2400,C,G.bN-30);
     }
     if(c.n===2){line(LWT,'24 20');line(-LWT,'24 20');}
    }else if(c.n===2)line(0,'24 20');
   }
-  // קו האמצע של הכביש הראשי: לאורך כל הכביש, עם פתח מול הכביש למטה אם הוא פתוח
-  const md=this.median(),open=this.gapOpen(),gx0=C-G.sL,gx1=C+G.sR;
+  // קו האמצע של הכביש הראשי: לאורך כל הכביש, עם פתח מול הצומת אם הוא פתוח
+  const md=this.median(),open=this.gapOpen(),gx0=G.xL,gx1=G.xR;
   const segs=open?[[-2400,gx0],[gx1,3600]]:[[-2400,3600]];
   if(md==='dash')for(const [x0,x1] of [[-2400,gx0-14],[gx1+14,3600]])el('line',{x1:x0,y1:C,x2:x1,y2:C,stroke:'#fff','stroke-width':5,'stroke-dasharray':'26 20'},gScene);
   if(md==='line')for(const [x0,x1] of segs)el('line',{x1:x0+(x0>-2400?14:0),y1:C,x2:x1-(x1<3600?14:0),y2:C,stroke:'#fff','stroke-width':6},gScene);
-  if(md==='island')for(let [x0,x1] of segs){
-   if(x0>-2400)x0+=30;if(x1<3600)x1-=30;
-   islandShape(x0,C,x1,C);
-  }
+  if(md==='island')for(let [x0,x1] of segs){if(x0>-2400)x0+=30;if(x1<3600)x1-=30;islandShape(x0,C,x1,C);}
  },
  drawMarks(){
   gMarks.innerHTML='';
@@ -440,11 +498,10 @@ const TJ={
     el('line',{x1,y1,x2,y2,stroke:'#ffeb3b','stroke-width':14,opacity:.45},g);el('line',{x1,y1,x2,y2,stroke:'transparent','stroke-width':40},g);};
    if(this.cfg.main.dir==='two')ml('main',-2400,C,3600,C);
    if(this.cfg.S.dir==='two')ml('S',C,G.bS+10,C,3600);
+   if(withN&&this.cfg.N.dir==='two')ml('N',C,-2400,C,G.bN-10);
   }
-
-  for(const a of T_ARMS){
+  for(const a of this.arms){
    const e=this.edge(a),ni=this.nIn(a);
-   // חצים בנתיבי הכניסה
    for(let i=0;i<ni;i++){
     const set=this.laneSet(a,i),p=this.xy(a,this.arrowS(a),this.laneO(a,'in',i));
     const g=el('g',{class:'larrow','data-a':a,'data-i':i,transform:`translate(${p.x} ${p.y}) rotate(${IN_ROT[a]})`,style:this.roadMode?'cursor:pointer':'','pointer-events':this.roadMode?'all':'none'},gMarks);
@@ -452,9 +509,7 @@ const TJ={
     else el('rect',{x:-24,y:-28,width:48,height:56,fill:'transparent'},g);
     arrowGlyph(g,set);
    }
-   // קו עצירה / משולשים
    const t=this.signs[a];
-   // אין קו עצירה או משולשים אוטומטיים – מציבים קו עצירה מהחניון רק איפה שיש
    if(t&&ni){
     const sp=this.signSpot(a),sg=el('g',{class:'sign','data-appr':a,transform:`translate(${sp.x} ${sp.y})`,style:'cursor:grab'},gMarks);
     el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);
@@ -466,29 +521,29 @@ const TJ={
     el('rect',{x:-26,y:-36,width:52,height:72,fill:'transparent'},lg);
     lightShape(lg,this.lights[a],anim?anim.blink:false);
    }
-   // תמרורים אוטומטיים לחד סטרי
    const d=this.armCfg(a).dir;
    if(d!=='two'){
     const sp=this.autoSpot(a),g=el('g',{class:'autosign',transform:`translate(${sp.x} ${sp.y})`,'pointer-events':'none'},gMarks);
     el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},g);
     signShape(d==='in'?'noentry':'oneway',g,IN_ROT[a]+180);
    }
-   // כפתור הגדרות לזרוע
    if(this.roadMode){
     const p=this.xy(a,e+170,0);
-    const g=el('g',{class:'rbadge','data-a':a==='S'?'S':'main',transform:`translate(${p.x} ${p.y})`,style:'cursor:pointer'},gMarks);
+    const g=el('g',{class:'rbadge','data-a':this.side(a)?a:'main',transform:`translate(${p.x} ${p.y})`,style:'cursor:pointer'},gMarks);
     el('circle',{r:30,fill:'#ffeb3b',stroke:'#222','stroke-width':3},g);
     el('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':30},g).textContent='⚙';
    }
   }
   for(const b of this.bays)drawBay(gMarks,b,false);
-  // קווי עצירה שהוצבו ידנית
-  for(const a of T_ARMS)if(this.stopLines[a]!=null&&this.nIn(a))this.drawStopLine(gMarks,a,this.stopLines[a],false);
-  // מעברי חציה – מעל שאר הסימונים
-  for(const a of T_ARMS)if(this.cross[a]!=null)this.drawCross(gMarks,a,this.cross[a],false);
+  for(const a of this.arms)if(this.stopLines[a]!=null&&this.nIn(a))this.drawStopLine(gMarks,a,this.stopLines[a],false);
+  for(const a of this.arms)if(this.cross[a]!=null)this.drawCross(gMarks,a,this.cross[a],false);
  },
- armOf(p){const G=this.geo();if(p.y>G.bS&&p.x>=C-G.sL-8&&p.x<=C+G.sR+8)return 'S';if(p.x>C+G.sR)return 'E';if(p.x<C-G.sL)return 'W';return null;},
- // החצים על הכביש תמיד מאחורי מעבר החציה וקו העצירה
+ armOf(p){
+  const G=this.geo();
+  if(p.y>G.bS&&p.x>=C-G.sL-8&&p.x<=C+G.sR+8)return 'S';
+  if(withN&&p.y<G.bN&&p.x>=C-G.nW-8&&p.x<=C+G.nE+8)return 'N';
+  if(p.x>G.xR)return 'E';if(p.x<G.xL)return 'W';return null;
+ },
  arrowS(a){let s=this.edge(a)+90;const x=this.cross[a],l=this.stopLines[a];if(x!=null&&x+18+45>s&&x-18-30<s)s=x+18+45;if(l!=null&&l+40>s&&l-35<s)s=l+40;if(x!=null&&x+18+45>s&&x-18-30<s)s=x+18+45;return s;},
  slClamp(a,s){return Math.max(this.edge(a)+10,Math.min(540,s));},
  drawStopLine(parent,a,s,ghost){
@@ -500,18 +555,17 @@ const TJ={
  },
  crossClamp(a,s){return Math.max(this.edge(a)+30,Math.min(560,s));},
  drawCross(parent,a,s,ghost){
-  const lo=this.loO(a),hi=this.hiO(a),ang=a==='S'?90:0;
+  const lo=this.loO(a),hi=this.hiO(a),ang=this.side(a)?90:0;
   const g=el('g',{class:ghost?'':'xwalk','data-a':a,style:ghost?'':'cursor:grab',opacity:ghost?.65:1},parent);
-  {const c0=this.xy(a,s,(lo+hi)/2);el('rect',{x:-18,y:-(hi-lo)/2,width:36,height:hi-lo,fill:'#4b5056',transform:`translate(${c0.x} ${c0.y}) rotate(${ang})`},g);} // מסתיר את קו האמצע מתחת למעבר
+  {const c0=this.xy(a,s,(lo+hi)/2);el('rect',{x:-18,y:-(hi-lo)/2,width:36,height:hi-lo,fill:'#4b5056',transform:`translate(${c0.x} ${c0.y}) rotate(${ang})`},g);}
   for(let o=lo+5;o<hi-3;o+=14){const p=this.xy(a,s,o+3.5);el('rect',{x:-18,y:-3.5,width:36,height:7,fill:'#fff',transform:`translate(${p.x} ${p.y}) rotate(${ang})`},g);}
   const c=this.xy(a,s,(lo+hi)/2);
   el('rect',{x:-(hi-lo)/2-6,y:-24,width:hi-lo+12,height:48,fill:'transparent',transform:`translate(${c.x} ${c.y}) rotate(${ang+90})`},g);
   return g;
  },
- // איפה כל רכב חוצה כל מעבר חציה במסלול שלו
  crossings(movers){
   const out=[];
-  for(const c of movers)for(const a of T_ARMS){
+  for(const c of movers)for(const a of this.arms){
    const sc=this.cross[a];if(sc==null)continue;
    const lo=this.loO(a),hi=this.hiO(a),e=this.edge(a);
    for(let k=0;k<c.path.length;k++){const p=c.path[k],d=this.armDist(a,p),o=this.armOff(a,p);
@@ -522,34 +576,34 @@ const TJ={
  signSpot(a){return this.xy(a,this.edge(a)+70,this.hiO(a)+34);},
  lightSpot(a){return this.xy(a,this.edge(a)+16,this.hiO(a)+30);},
  lightOn(a){const l=this.lights[a];return l&&l!=='flash';},
+ lightKeys(){return this.arms;},
+ lightGroup(a){return a==='S'||a==='N'?1:0;},
  lightBlocks(c){const l=this.lights[c.path.seg.appr];return !!l&&l!=='flash'&&l!=='green';},
  autoSpot(a){return this.xy(a,this.edge(a)+62,this.loO(a)-34);},
- approaches(){return T_ARMS.filter(a=>this.nIn(a)>0);},
+ approaches(){return this.arms.filter(a=>this.nIn(a)>0);},
  onRoad(p){
   if(inBay(p))return true;
   const G=this.geo(),m=3;
   if(this.cfg.S.dir==='two'&&this.cfg.S.median==='island'&&Math.abs(p.x-C)<11&&p.y>G.bS+28)return false;
-  if(this.median()==='island'&&Math.abs(p.y-C)<11&&!(this.gapOpen()&&p.x>C-G.sL-28&&p.x<C+G.sR+28))return false;
+  if(withN&&this.cfg.N.dir==='two'&&this.cfg.N.median==='island'&&Math.abs(p.x-C)<11&&p.y<G.bN-28)return false;
+  if(this.median()==='island'&&Math.abs(p.y-C)<11&&!(this.gapOpen()&&p.x>G.xL-28&&p.x<G.xR+28))return false;
   for(const r of this.rects(G)){const mx=r.side==='ns'?0:m,my=r.side==='ew'?0:m;if(p.x>=r.x+mx&&p.x<=r.x+r.w-mx&&p.y>=r.y+my&&p.y<=r.y+r.h-my)return true;}
-  for(const {cx,cy,sx} of this.fillets(G)){
-   const inX=sx>0?(p.x>=cx-m&&p.x<=cx+CR):(p.x<=cx+m&&p.x>=cx-CR);
-   if(inX&&p.y>=cy-m&&p.y<=cy+CR&&dist(p,{x:cx+sx*CR,y:cy+CR})>=CR+m)return true;
+  for(const {cx,cy,sx,sy} of this.fillets(G)){
+   const inX=sx>0?(p.x>=cx-m&&p.x<=cx+CR):(p.x<=cx+m&&p.x>=cx-CR),inY=sy>0?(p.y>=cy-m&&p.y<=cy+CR):(p.y<=cy+m&&p.y>=cy-CR);
+   if(inX&&inY&&dist(p,{x:cx+sx*CR,y:cy+sy*CR})>=CR+m)return true;
   }
   return false;
  },
  laneOf(p,hl=23){
-  const G=this.geo();let a;
-  if(p.y>G.bS&&p.x>=C-G.sL-8&&p.x<=C+G.sR+8)a='S';
-  else if(p.x>C+G.sR)a='E';
-  else if(p.x<C-G.sL)a='W';
-  else{
+  let a=this.armOf(p);
+  if(!a){
    let best=null,bd=1e9;
-   for(const b of T_ARMS)for(const l of this.lanes(b)){const q=this.xy(b,this.edge(b)+hl+7,l.o),d=dist(q,p);if(d<bd){bd=d;best={a:b,...l};}}
+   for(const b of this.arms)for(const l of this.lanes(b)){const q=this.xy(b,this.edge(b)+hl+7,l.o),d=dist(q,p);if(d<bd){bd=d;best={a:b,...l};}}
    return {...best,s:this.edge(best.a)+hl+7};
   }
   const o=this.armOff(a,p);let best=null;
   for(const l of this.lanes(a))if(!best||Math.abs(l.o-o)<Math.abs(best.o-o))best=l;
-  if(!best){a=a==='S'?'E':'S';return this.laneOf({x:C,y:C+200},hl);}
+  if(!best){const b=this.arms.find(x=>this.lanes(x).length);return this.laneOf(this.xy(b,this.edge(b)+100,0),hl);}
   return {a,...best,s:this.armDist(a,p)};
  },
  lanes(a){
@@ -572,8 +626,8 @@ const TJ={
  },
  routable(c){return this.state(c).dir==='in';},
  allowed(c,id){const st=this.state(c);if(st.dir!=='in')return true;if(this.blocked(st.a,id))return false;return this.laneSet(st.a,st.i).includes(MOVE[st.a+id]);},
- notAllowedMsg(c){return this.blocked('E','S')&&this.median()==='island'?'יש שטח הפרדה – אי אפשר לפנות שמאלה כאן':this.blocked('E','S')&&this.median()==='line'?'קו הפרדה רציף – אסור לחצות אותו':'החץ בנתיב הזה לא מאפשר את הכיוון הזה – אפשר לשנות אותו ב-🛣 כביש';},
- lastMsgCar:null,
+ notAllowedMsg(c){const st=this.state(c),b=c&&st.dir==='in';const md=this.median();
+  return !this.gapOpen()&&md==='island'?'יש שטח הפרדה – אי אפשר לחצות אותו כאן':!this.gapOpen()&&md==='line'?'קו הפרדה רציף – אסור לחצות אותו':'החץ בנתיב הזה לא מאפשר את הכיוון הזה – אפשר לשנות אותו ב-🛣 כביש';},
  exits(c){
   const st=this.state(c);
   return this.avail(st.a).map(({b,m})=>({id:b,label:MOVE_NAME[m],pos:this.xy(b,this.edge(b)+190,(this.laneO(b,'out',0)+this.laneO(b,'out',this.nOut(b)-1))/2)}));
@@ -583,13 +637,12 @@ const TJ={
   const st=this.state(c);if(st.dir!=='in')return null;
   const a=st.a,b=c.exit,m=MOVE[a+b],nb=this.nOut(b);
   if(!m||!nb)return null;
-  // כמה נתיבים פונים יחד: כל נתיב פונה לנתיב המקביל לו בכביש היעד
   const ni=this.nIn(a),allows=k=>this.laneSet(a,k).includes(m);
   let j;
   if(m==='L'){let k=0;for(let q=0;q<st.i;q++)if(allows(q))k++;j=Math.min(k,nb-1);}
   else if(m==='R'){let k=0;for(let q=st.i+1;q<ni;q++)if(allows(q))k++;j=Math.max(0,nb-1-k);}
   else j=Math.min(st.i,nb-1);
-  const ext=m==='R'?CR:m==='L'?15:0; // פנייה ימינה צמודה לפינה המעוגלת
+  const ext=m==='R'?CR:m==='L'?15:0;
   const P0={x:c.x,y:c.y};
   let ea=this.edge(a)+ext;if(st.s<ea+1)ea=st.s;
   const oB=this.laneO(b,'out',j),P1=this.xy(a,ea,st.o),P2=this.xy(b,this.edge(b)+ext,oB);
@@ -605,7 +658,6 @@ const TJ={
  },
  yieldRule(q){
   const a=q.A.path.seg,b=q.B.path.seg;
-  // כשהרמזור עובד, התמרורים שמתחתיו לא קובעים
   const sA=this.lightOn(a.appr)?null:this.signs[a.appr],sB=this.lightOn(b.appr)?null:this.signs[b.appr];
   const signWhy=s=>`רכב עם תמרור "${SIGN_NAME[s]}" נותן זכות קדימה`;
   if(a.appr===b.appr)return {aYields:q.tA>=q.tB,why:'במעבר בין נתיבים, מי שמגיע אחרון ממתין'};
@@ -620,7 +672,10 @@ const TJ={
  stopAt(Y){return Y._L[Y.path.seg.give];},
  mustStop(c){const a=c.path.seg.appr;return !this.lightOn(a)&&this.signs[a]==='stop';},
  init(){}
-};
+ };
+}
+const TJ_T=makeJunction(false),TJ_P=makeJunction(true);
+let TJ=TJ_T;
 // חץ על הכביש בנתיב: L = שמאלה, S = ישר, R = ימינה (במסגרת הרכב: למעלה = קדימה)
 function arrowGlyph(g,set){
  const W={stroke:'#fff','stroke-width':5,fill:'none','stroke-linecap':'round'};
@@ -731,16 +786,18 @@ function straighten(raw,skip,snapRoads=true){
 }
 const FREE={
  name:'free',home:{x:C-450,y:C-450,w:900},
- roads:[],draft:null,last:{n:1,type:'two'},bays:[],marks:[],tool:'road',
+ roads:[],draft:null,last:{n:1,type:'two'},bays:[],marks:[],tool:'road',rbs:[],signs:{},lights:{},ctl:{},lastRb:{n:2,big:true},rbSel:null,
  all(){return this.draft&&!this.draft.edit?[...this.roads,this.draft]:this.roads;},
  draw(){
   grass();
   const rs=this.all(),pl=r=>r.pts.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' '),off=(r,o)=>{const a=[];for(let s=0;s<=r.len;s+=8){const q=roadAt(r,s,o);a.push(q.x.toFixed(1)+','+q.y.toFixed(1));}const q=roadAt(r,r.len,o);a.push(q.x.toFixed(1)+','+q.y.toFixed(1));return a.join(' ');};
   for(const r of rs)el('polyline',{points:pl(r),fill:'none',stroke:'#cfcabd','stroke-width':2*roadHalf(r)+2*SW,'stroke-linejoin':'round','stroke-linecap':'butt',opacity:r===this.draft?.8:1},gScene);
+  for(const rb of this.rbs)rbDraw(rb,'side');
   for(const r of rs)el('polyline',{points:pl(r),fill:'none',stroke:'#4b5056','stroke-width':2*roadHalf(r),'stroke-linejoin':'round','stroke-linecap':'butt'},gScene);
+  for(const rb of this.rbs)rbDraw(rb,'asph');
   for(const r of rs){
    // קווים לא נכנסים לתוך כביש אחר (בצומת)
-   const others=rs.filter(o=>o!==r&&o.type!=='area'),inside=q=>others.some(o=>{const pr=roadProj(o,q);return !pr.end&&pr.d<roadHalf(o)+4;});
+   const others=rs.filter(o=>o!==r&&o.type!=='area'),inside=q=>this.rbs.some(rb=>Math.hypot(q.x-rb.cx,q.y-rb.cy)<rb.R.edge+40)||others.some(o=>{const pr=roadProj(o,q);return !pr.end&&pr.d<roadHalf(o)+4;});
    const line=(o,dash,w=4)=>{let run=[];const flush=()=>{if(run.length>1)el('polyline',{points:run.join(' '),fill:'none',stroke:'#fff','stroke-width':w,'stroke-dasharray':dash||'none'},gScene);run=[];};
     const endZone=4*LWT;for(let s=0;s<=r.len+4;s+=8){const q=roadAt(r,Math.min(s,r.len),o);if((s<endZone||s>r.len-endZone)&&inside(q))flush();else run.push(q.x.toFixed(1)+','+q.y.toFixed(1));}flush();};
    if(r.type==='two'){line(0,'26 20',5);if(r.n===2){line(LWT,'24 20');line(-LWT,'24 20');}}
@@ -748,11 +805,48 @@ const FREE={
     for(let s=60;s<r.len-30;s+=220){const q=roadAt(r,s,0),h=headingOf(q.tx,q.ty);el('path',{d:'M0 14 V-4 M-7 -4 L0 -16 L7 -4 Z',fill:'#fff',stroke:'#fff','stroke-width':4,transform:`translate(${q.x} ${q.y}) rotate(${h})`,opacity:.8},gScene);}}
    if(r===this.draft||r===this.draft?.edit)el('polyline',{points:pl(r),fill:'none',stroke:'#ffeb3b','stroke-width':2*roadHalf(r)+2*SW+6,'stroke-linejoin':'round',opacity:.25},gScene);
   }
+  for(const rb of this.rbs)rbDraw(rb,'top');
  },
- drawMarks(){gMarks.innerHTML='';this.marks=this.marks.filter(m=>!m.rid||this.roads.some(r=>r.id===m.rid));for(const m of this.marks)drawFreeMark(gMarks,m);this.bays=this.bays.filter(b=>this.roads.some(r=>r.id===b.rid));for(const b of this.bays)drawBay(gMarks,b,false);},
+ drawMarks(){gMarks.innerHTML='';this.drawCtl();this.marks=this.marks.filter(m=>!m.rid||this.roads.some(r=>r.id===m.rid));for(const m of this.marks)drawFreeMark(gMarks,m);this.bays=this.bays.filter(b=>this.roads.some(r=>r.id===b.rid));for(const b of this.bays)drawBay(gMarks,b,false);},
+ // ---- תמרורים ורמזורים: כל אחד שייך לכביש, לכיוון נסיעה ולמקום לאורך הכביש
+ ctlSide(c){const r=this.roads.find(x=>x.id===c.rid);return r&&r.type==='two'?c.dir:1;},
+ nearestAp(p){
+  let best=null;
+  for(const r of this.roads){if(r.type==='area')continue;const pr=roadProj(r,p);if(pr.end)continue;const h=roadHalf(r);if(pr.d>h+110)continue;if(!best||pr.d<best.pr.d)best={r,pr};}
+  if(!best)return null;
+  const {r,pr}=best,dir=r.type==='two'?(pr.o>=0?1:-1):1,s=Math.max(40,Math.min(r.len-40,pr.s));
+  // אם יש כבר תמרור/רמזור קרוב באותו כיוון – משתמשים באותו מקום
+  for(const k in this.ctl){const c=this.ctl[k];if(c.rid===r.id&&c.dir===dir&&Math.abs(c.s-s)<45&&(this.signs[k]||this.lights[k]))return k;}
+  const k='f'+r.id+':'+dir+':'+Math.round(s/5)*5;this.ctl[k]={rid:r.id,dir,s:Math.round(s/5)*5};return k;
+ },
+ ctlPt(k,extra){const c=this.ctl[k];if(!c)return {x:-1e5,y:-1e5};const r=this.roads.find(x=>x.id===c.rid);if(!r)return {x:-1e5,y:-1e5};return roadAt(r,c.s,this.ctlSide(c)*(roadHalf(r)+extra));},
+ signSpot(k){return this.ctlPt(k,34);},
+ lightSpot(k){return this.ctlPt(k,30);},
+ lightOn(k){const l=this.lights[k];return !!l&&l!=='flash';},
+ lightBlocks(c){const k=c.path.seg.ctl;const l=k&&this.lights[k];return !!l&&l!=='flash'&&l!=='green';},
+ lightKeys(){return Object.keys(this.lights).filter(k=>this.lights[k]&&this.ctl[k]);},
+ lightGroup(k){
+  const ks=this.lightKeys(),ang=x=>{const c=this.ctl[x],r=this.roads.find(q=>q.id===c.rid);if(!r)return 0;const q=roadAt(r,c.s,0);return Math.atan2(q.ty,q.tx);};
+  if(!ks.length)return 0;const d=Math.abs(((ang(k)-ang(ks[0]))%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);
+  return d<Math.PI/4?0:1;
+ },
+ drawCtl(){
+  for(const k in this.ctl){
+   const c=this.ctl[k];if(!this.roads.some(r=>r.id===c.rid)){delete this.ctl[k];delete this.signs[k];delete this.lights[k];continue;}
+   const t=this.signs[k];
+   if(t){const sp=this.signSpot(k),sg=el('g',{class:'sign','data-appr':k,transform:`translate(${sp.x} ${sp.y})`,style:'cursor:grab'},gMarks);
+    el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},sg);signShape(t,sg);}
+   if(this.lights[k]){const sp=this.lightSpot(k),o=t?{x:sp.x,y:sp.y}:sp,lg=el('g',{class:'tlight','data-appr':k,transform:`translate(${o.x} ${o.y})`,style:'cursor:pointer'},gMarks);
+    if(t){const r=this.roads.find(x=>x.id===c.rid),q=roadAt(r,c.s-c.dir*60,this.ctlSide(c)*(roadHalf(r)+30));lg.setAttribute('transform',`translate(${q.x} ${q.y})`);}
+    el('rect',{x:-26,y:-36,width:52,height:72,fill:'transparent'},lg);lightShape(lg,this.lights[k],anim?anim.blink:false);}
+  }
+ },
+ // התמרור/הרמזור הראשון שהרכב פוגש בדרכו על הכביש שלו
+ ctlAhead(r,dir,s){let best=null;for(const k in this.ctl){const c=this.ctl[k];if(c.rid!==r.id||c.dir!==dir||!(this.signs[k]||this.lights[k]))continue;const d=(c.s-s)*dir;if(d>10&&(!best||d<best.d))best={k,d,c};}return best;},
  roadAtPoint(p){let best=null;for(const r of this.roads){const pr=roadProj(r,p);if(!pr.end&&pr.d<=roadHalf(r)&&(!best||pr.d<best.pr.d))best={r,pr};}return best;},
- onRoad(p){if(inBay(p))return true;if(this.marks.some(m=>m.type==='island'&&polyDist(m.pts,p)<11))return false;for(const r of this.roads){const pr=roadProj(r,p);if(!pr.end&&pr.d<=roadHalf(r)-3)return true;}return false;},
+ onRoad(p){if(inBay(p))return true;if(this.rbs.some(rb=>Math.hypot(p.x-rb.cx,p.y-rb.cy)<rb.R.edge+5))return false;if(this.marks.some(m=>m.type==='island'&&polyDist(m.pts,p)<11))return false;for(const r of this.roads){const pr=roadProj(r,p);if(!pr.end&&pr.d<=roadHalf(r)-3)return true;}return false;},
  state(c){
+  if(this.rbs.some(rb=>Math.hypot(c.x-rb.cx,c.y-rb.cy)<rb.R.edge+5))return {};
   const h=this.roadAtPoint(c);if(!h)return {};
   const lanes=roadLanes(h.r);let lane=null;for(const l of lanes)if(!lane||Math.abs(l.o-h.pr.o)<Math.abs(lane.o-h.pr.o))lane=l;
   return {r:h.r,s:h.pr.s,o:h.pr.o,lane};
@@ -760,7 +854,8 @@ const FREE={
  snap(c){
   {const b=inBay(c);if(b){const r=FREE.roads.find(x=>x.id===b.rid),pr=roadProj(r,c),q=roadAt(r,pr.s,0),dir=b.sign>0?1:-1;c.rot=headingOf(q.tx*dir,q.ty*dir);return;}}
   const st=this.state(c);if(!st.lane)return;
-  const hl=DIM[c.type||'car'].l/2,q=roadAt(st.r,Math.max(hl,Math.min(st.r.len-hl,st.s)),st.lane.o);
+  const hl=DIM[c.type||'car'].l/2,lo=FREE.rbs.some(rb=>rb.arms.some(a=>a.rid===st.r.id&&a.end==='s'))?hl+45:hl,hi=st.r.len-(FREE.rbs.some(rb=>rb.arms.some(a=>a.rid===st.r.id&&a.end==='e'))?hl+45:hl);
+  const q=roadAt(st.r,Math.max(lo,Math.min(hi,st.s)),st.lane.o);
   c.x=q.x;c.y=q.y;c.rot=headingOf(q.tx*st.lane.dir,q.ty*st.lane.dir);
  },
  highlight(p,color){
@@ -770,20 +865,165 @@ const FREE={
  },
  routable(c){return !!this.state(c).lane;},
  allowed(){return true;},notAllowedMsg(){return '';},
- exits(){return [];},
+ exits(c){
+  const st=this.state(c);if(!st.lane)return [];
+  const ah=rbAhead(st.r,st.lane.dir);if(!ah)return [];
+  const {rb,k,ai}=ah,order=rbOrder(rb,rb.arms[ai].ang);
+  return rb.arms.map((a,i)=>({a,i})).filter(x=>x.a.outs.length).map(({a,i})=>({id:'rb'+k+':'+i,label:'יציאה '+order[i],pos:rbPt(rb,a.ang,rb.R.edge+150,a.outs.reduce((x,y)=>x+y,0)/a.outs.length)}));
+ },
+ rbPath(c,st,ah){
+  if(c.exit==null)return null;
+  const [kk,ei]=c.exit.slice(2).split(':').map(Number),{rb,k,ai}=ah;if(kk!==k)return null;
+  const arm=rb.arms[ai],ea=rb.arms[ei];if(!ea||!ea.outs.length)return null;
+  const R=rb.R,d=st.lane.dir,armO=arm.end==='e'?st.lane.o:-st.lane.o;
+  // נתיב ימני → הנתיב החיצוני בכיכר. נתיב יחיד בכיכר דו-נתיבית: ליציאה הראשונה – חיצוני, אחרת – פנימי
+  const right=arm.ins.length>1?armO===Math.max(...arm.ins):rbOrder(rb,arm.ang)[ei]===1;
+  const sJoin=arm.end==='e'?st.r.len-(R.edge+100-(R.edge-25)):(R.edge+100-(R.edge-25));
+  const pre=[];
+  if((sJoin-st.s)*d>0)for(let s=st.s;(sJoin-s)*d>0;s+=5*d)pre.push(roadAt(st.r,s,st.lane.o));
+  const startP=pre.length?roadAt(st.r,sJoin,st.lane.o):{x:c.x,y:c.y};
+  const rt=rbRoute(rb,{arm:ai,o:armO,right,p:startP},ei,DIM[c.type].l/2);
+  const er=FREE.roads.find(r=>r.id===ea.rid),eo=ea.end==='e'?rt.exit.o:-rt.exit.o,ed=ea.end==='e'?-1:1;
+  const sOut=ea.end==='e'?er.len-125:125,post=[];
+  for(let s=sOut;ed>0?s<=er.len:s>=0;s+=5*ed)post.push(roadAt(er,s,eo));
+  const pts=[...pre,...rt.pts,...linePts(rt.exit.T,post[0]||rt.exit.T).slice(1),...post.slice(1)],off=pre.length;
+  pts.seg={ringStart:rt.seg.ringStart+off,lcStart:rt.seg.lcStart+off,ringEnd:rt.seg.ringEnd+off,give:rt.seg.give+off,appr:'rb'+k+':'+ai};
+  return pts;
+ },
  buildPath(c){
   const st=this.state(c);if(!st.lane)return null;
+  {const ah=rbAhead(st.r,st.lane.dir);if(ah)return this.rbPath(c,st,ah);}
   const pts=[],d=st.lane.dir;
   for(let s=st.s;d>0?s<=st.r.len:s>=0;s+=5*d)pts.push(roadAt(st.r,s,st.lane.o));
   if(pts.length<2)return null;
   pts.seg={give:0,appr:st.r.id+':'+st.lane.o};
+  const ca=this.ctlAhead(st.r,d,st.s);
+  if(ca){
+   // עוצרים לפני התמרור, או בקו עצירה שצויר קצת לפניו
+   let stopS=ca.c.s-d*8;
+   for(const m of this.marks)if(m.type==='stop'&&m.rid===st.r.id&&(ca.c.s-m.s)*d>=-10&&(ca.c.s-m.s)*d<120&&(m.s-st.s)*d>0)stopS=m.s-d*4;
+   const front=stopS-d*DIM[c.type].l/2;let give=0;
+   for(let i=0;i<pts.length;i++){const s=st.s+5*d*i;if((s-front)*d>=0){give=i;break;}}
+   pts.seg={give,appr:ca.k,ctl:ca.k};
+  }
   return pts;
  },
- yieldRule(q){return {aYields:q.tA>=q.tB,why:'הרכב שמגיע אחרון ממתין'};},
- stopAt(Y,k,dY){return dY-45;},
- mustStop(){return false;},
- init(){this.roads=[prepRoad({id:++uid,pts:straighten([{x:C-1300,y:C},{x:C+1300,y:C}],null),n:1,type:'two'})];redrawFree();this.drawMarks();}
+ yieldRule(q){
+  const a=q.A.path.seg,b=q.B.path.seg;
+  if(a.ringStart==null&&b.ringStart==null){
+   const lA=a.ctl&&this.lightOn(a.ctl),lB=b.ctl&&this.lightOn(b.ctl);
+   const sA=a.ctl&&!lA?this.signs[a.ctl]:null,sB=b.ctl&&!lB?this.signs[b.ctl]:null;
+   const signWhy=s=>`רכב עם תמרור "${SIGN_NAME[s]}" נותן זכות קדימה`;
+   if(sA&&!sB)return {aYields:true,why:signWhy(sA)};
+   if(sB&&!sA)return {aYields:false,why:signWhy(sB)};
+   if(!lA&&!lB&&!sA&&!sB){
+    // בלי תמרורים ורמזורים: נותנים זכות קדימה לבא מימין
+    const hd=(c,k)=>{const P=c.path,i=Math.max(0,k-10),j=Math.max(i+1,k-2),u=P[i],v=P[Math.min(P.length-1,j)],l=Math.hypot(v.x-u.x,v.y-u.y)||1;return {x:(v.x-u.x)/l,y:(v.y-u.y)/l};};
+    const hA=hd(q.A,q.ka),hB=hd(q.B,q.kb),cr=hA.x*hB.y-hA.y*hB.x;
+    if(Math.abs(cr)>0.5)return {aYields:cr<0,why:'בצומת בלי תמרורים נותנים זכות קדימה לבא מימין'};
+   }
+  }
+  if(q.A.path.seg.ringStart!=null&&q.B.path.seg.ringStart!=null){
+   const ra=Math.min(2,rbRank(q.A,q.ka)),rb2=Math.min(2,rbRank(q.B,q.kb)),r=Math.min(ra,rb2);
+   return {aYields:ra<rb2||(ra===rb2&&q.tA>=q.tB),why:ra===rb2?R_REASON[2]:R_REASON[r],stopKind:ra===rb2?2:r};
+  }
+  return {aYields:q.tA>=q.tB,why:'הרכב שמגיע אחרון ממתין'};
+ },
+ stopAt(Y,k,dY){const sg=Y.path.seg;if(sg.ctl&&sg.ringStart==null)return Y._L[sg.give];if(sg.ringStart!=null&&k===0)return Y._L[sg.give];if(sg.ringStart!=null&&k===1)return Y._L[sg.lcStart]-5;return dY-45;},
+ mustStop(c){const k=c.path.seg.ctl;return !!k&&!this.lightOn(k)&&this.signs[k]==='stop';},
+ init(){this.rbs=[];this.signs={};this.lights={};this.ctl={};$('rbPanel').classList.remove('open');this.roads=[prepRoad({id:++uid,pts:straighten([{x:C-1300,y:C},{x:C+1300,y:C}],null),n:1,type:'two'})];redrawFree();this.drawMarks();}
 };
+/* ---------- כיכר גמישה בכביש החופשי ---------- */
+// מחבר את הכבישים לכיכר: כביש שעובר דרכה מתפצל, וקצה שנכנס אליה מתיישר לכיוון המרכז
+function rbRefresh(){
+ for(const rb of FREE.rbs){
+  const ctr={x:rb.cx,y:rb.cy},E=rb.R.edge;
+  // פיצול כבישים שעוברים דרך הכיכר
+  for(const r of [...FREE.roads]){
+   if(r.type==='area')continue;
+   const ins=r.pts.map(p=>dist(p,ctr)<E);
+   const i0=ins.indexOf(true),i1=ins.lastIndexOf(true);
+   if(i0>0&&i1<r.pts.length-1&&i0>=0){
+    const A=r.pts.slice(0,i0+1),B=r.pts.slice(i1),cut=r.L[i1];
+    r.pts=A;prepRoad(r);
+    const nr=prepRoad({id:++uid,pts:B,n:r.n,type:r.type});FREE.roads.push(nr);
+    // סימונים, מפרצים וחניות בחלק השני עוברים לכביש החדש
+    for(const m of [...FREE.marks,...FREE.bays,...Object.values(FREE.ctl)])if(m.rid===r.id&&m.s!=null&&m.s>cut){m.rid=nr.id;m.s-=cut;}
+    FREE.marks=FREE.marks.filter(m=>m.rid!==r.id||m.s==null||m.s<r.len);FREE.bays=FREE.bays.filter(b=>b.rid!==r.id||b.s<r.len-60);
+   }
+  }
+  // יישור הקצוות שמגיעים לכיכר
+  for(const r of FREE.roads){
+   if(r.type==='area')continue;
+   for(const end of ['s','e']){
+    const P=end==='e'?r.pts:[...r.pts].reverse(),eP=P[P.length-1];
+    if(dist(eP,ctr)>E+90)continue;
+    let j=-1;for(let i=P.length-1;i>=0;i--)if(dist(P[i],ctr)>=E+140){j=i;break;}
+    if(j<0)continue;
+    const Q=P[j],a=rbAng(rb,Q),tip=rbPolar(rb,E-25,a),NP=[...P.slice(0,j+1),...linePts(Q,tip).slice(1)];
+    r.pts=end==='e'?NP:NP.reverse();prepRoad(r);
+   }
+  }
+ }
+ // לכל כיכר: הזרועות שמחוברות אליה
+ for(const rb of FREE.rbs){
+  const ctr={x:rb.cx,y:rb.cy};rb.arms=[];
+  for(const r of FREE.roads){
+   if(r.type==='area')continue;
+   for(const end of ['s','e']){
+    const eP=end==='e'?r.pts[r.pts.length-1]:r.pts[0];
+    if(dist(eP,ctr)>rb.R.edge)continue;
+    const ang=rbAng(rb,end==='e'?roadAt(r,r.len-60):roadAt(r,60)),ins=[],outs=[];
+    for(const l of roadLanes(r)){const o=end==='e'?l.o:-l.o,inn=end==='e'?l.dir>0:l.dir<0;(inn?ins:outs).push(o);}
+    rb.arms.push({ang,half:roadHalf(r),ins:ins.sort((x,y)=>x-y),outs,rid:r.id,end});
+   }
+  }
+  rb.arms.sort((x,y)=>x.ang-y.ang);
+ }
+}
+// הזרוע של כיכר שהנתיב של הרכב נוסע אליה (אם יש)
+function rbAhead(r,dir){
+ for(let k=0;k<FREE.rbs.length;k++){const rb=FREE.rbs[k];const i=rb.arms.findIndex(a=>a.rid===r.id&&(dir>0?a.end==='e':a.end==='s'));if(i>=0)return {rb,k,ai:i};}
+ return null;
+}
+function rbNear(p){return FREE.rbs.find(rb=>Math.hypot(p.x-rb.cx,p.y-rb.cy)<rb.R.edge+10);}
+function openRb(rb){
+ FREE.rbSel=rb;
+ $('rbPanel').querySelectorAll('[data-rn]').forEach(b=>b.classList.toggle('on',+b.dataset.rn===rb.n));
+ $('rbPanel').querySelectorAll('[data-rs]').forEach(b=>b.classList.toggle('on',(b.dataset.rs==='1')===rb.big));
+ $('rbPanel').classList.add('open');
+}
+function rbRebuild(){
+ rbRefresh();redrawFree();FREE.drawMarks();
+ for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();
+}
+function rbSet(n,big){
+ const rb=FREE.rbSel;if(!rb)return;const nb=rbNew(rb.cx,rb.cy,n,big);Object.assign(rb,{n,big,R:nb.R});FREE.lastRb={n,big};openRb(rb);rbRebuild();
+}
+$('rbPanel').querySelectorAll('[data-rn]').forEach(b=>b.onclick=()=>rbSet(+b.dataset.rn,FREE.rbSel.big));
+$('rbPanel').querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>rbSet(FREE.rbSel.n,b.dataset.rs==='1'));
+$('rbOk').onclick=()=>{$('rbPanel').classList.remove('open');FREE.rbSel=null;const rb=FREE.rbs[FREE.rbs.length-1];setHint('הכיכר מחוברת לכל הכבישים שמגיעים אליה · גרור רכב לכביש ובחר יציאה');};
+$('rbDel').onclick=()=>{FREE.rbs=FREE.rbs.filter(x=>x!==FREE.rbSel);$('rbPanel').classList.remove('open');FREE.rbSel=null;rbRebuild();setHint('הכיכר נמחקה');};
+function placeRb(raw){
+ let cx=0,cy=0;for(const p of raw){cx+=p.x;cy+=p.y;}cx/=raw.length;cy/=raw.length;
+ const ex=rbNear({x:cx,y:cy});if(ex){openRb(ex);return;}
+ const rb=rbNew(cx,cy,FREE.lastRb.n,FREE.lastRb.big);
+ if(!FREE.roads.some(r=>r.type!=='area'&&roadProj(r,{x:cx,y:cy}).d<rb.R.edge+90)){setHint('שים את הכיכר על כביש או במקום שכבישים נפגשים');return;}
+ FREE.rbs.push(rb);openRb(rb);rbRebuild();
+ setHint(`כיכר עם ${rb.arms.length} יציאות · אפשר לבחור נתיבים וגודל`);
+}
+// חץ על הכביש: לחיצה על נתיב מוסיפה חץ, לחיצה על חץ מחליפה כיוון
+const ARROW_SETS=['S','L','R','LS','SR','LSR'];
+function arrowTap(p){
+ const m=FREE.marks.find(m=>m.type==='arrow'&&dist(arrowPos(m),p)<28);
+ if(m){const i=ARROW_SETS.indexOf(m.set);if(i===ARROW_SETS.length-1){FREE.marks=FREE.marks.filter(x=>x!==m);setHint('החץ הוסר');}else{m.set=ARROW_SETS[i+1];setHint('לחץ שוב על החץ להחלפת כיוון');}FREE.drawMarks();return;}
+ const h=FREE.roadAtPoint(p);if(!h||h.r.type==='area'){setHint('לחץ על נתיב בכביש כדי להוסיף חץ');return;}
+ let lane=null;for(const l of roadLanes(h.r))if(!lane||Math.abs(l.o-h.pr.o)<Math.abs(lane.o-h.pr.o))lane=l;
+ FREE.marks.push({id:++uid,type:'arrow',rid:h.r.id,s:Math.max(30,Math.min(h.r.len-30,h.pr.s)),o:lane.o,dir:lane.dir,set:'S'});
+ FREE.drawMarks();setHint('חץ נוסף · לחיצה עליו מחליפה כיוון (ישר, שמאלה, ימינה, משולב) ובסוף מסירה אותו');
+}
+function arrowPos(m){const r=FREE.roads.find(x=>x.id===m.rid);return r?roadAt(r,m.s,m.o):{x:-1e5,y:-1e5};}
+
 function redrawFree(){gScene.innerHTML='';FREE.draw();}
 function polyDist(P,p){let d=1e9;for(let i=0;i<P.length-1;i++)d=Math.min(d,segPtDist(p,P[i],P[i+1]));return d;}
 // קו שצויר ליד קו האמצע של כביש נצמד אליו
@@ -806,6 +1046,7 @@ function acrossGeom(m){
 }
 function drawFreeMark(parent,m){
  const g=el('g',{class:'fmark','data-id':m.id},parent),P=a=>a.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ');
+ if(m.type==='arrow'){const r=FREE.roads.find(x=>x.id===m.rid);if(!r)return;const q=roadAt(r,m.s,m.o),a=el('g',{transform:`translate(${q.x} ${q.y}) rotate(${headingOf(q.tx*m.dir,q.ty*m.dir)})`},g);el('rect',{x:-24,y:-28,width:48,height:56,fill:'transparent'},a);arrowGlyph(a,m.set);return;}
  if(m.type==='solid')el('polyline',{points:P(m.pts),fill:'none',stroke:'#fff','stroke-width':6,'stroke-linejoin':'round'},g);
  else if(m.type==='dashed')el('polyline',{points:P(m.pts),fill:'none',stroke:'#fff','stroke-width':4,'stroke-dasharray':'26 20'},g);
  else if(m.type==='island'){
@@ -826,16 +1067,19 @@ function drawFreeMark(parent,m){
 }
 function markAt(p){
  for(const m of [...FREE.marks].reverse()){
+  if(m.type==='arrow')continue;
   if(m.pts){if(polyDist(m.pts,p)<16)return m;continue;}
   const G=acrossGeom(m);if(!G)continue;const a=roadAt(G.r,m.s,G.o0),b=roadAt(G.r,m.s,G.o1);if(segPtDist(p,a,b)<(m.type==='xwalk'?22:15))return m;
  }
  return null;
 }
-const TOOL_NAME={road:'כביש',solid:'קו רציף',dashed:'קו מקווקו',island:'שטח הפרדה',area:'משטח',xwalk:'מעבר חציה',stop:'קו עצירה'};
+const TOOL_NAME={arrow:'חץ',rb:'כיכר',road:'כביש',solid:'קו רציף',dashed:'קו מקווקו',island:'שטח הפרדה',area:'משטח',xwalk:'מעבר חציה',stop:'קו עצירה'};
 function setTool(t){FREE.tool=t;$('buildTools').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));setHint('🖌 '+TOOL_NAME[t]+': צייר באצבע · לחיצה על משהו שציירת מוחקת אותו');}
 $('buildTools').querySelectorAll('button').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 // סימון חדש מתוך ציור
 function makeMark(tool,raw){
+ const onR=raw.filter(p=>FREE.roadAtPoint(p)).length/raw.length;
+ if(tool!=='xwalk'&&tool!=='stop'&&onR<0.6){setHint('ה'+TOOL_NAME[tool]+' לא נוצר – צייר אותו על הכביש');return;}
  if(tool==='xwalk'||tool==='stop'){
   const mid=raw[Math.floor(raw.length/2)],h=FREE.roadAtPoint(mid)||FREE.roadAtPoint(raw[0]);
   if(!h||h.r.type==='area'){setHint('צייר את ה'+TOOL_NAME[tool]+' לרוחב כביש');return;}
@@ -858,7 +1102,7 @@ function openDraw(d){
  $('dpRev').style.display=r.type==='one'?'':'none';
  $('drawPanel').classList.add('open');redrawFree();
 }
-function closeDraw(){FREE.draft=null;$('drawPanel').classList.remove('open');redrawFree();FREE.drawMarks();
+function closeDraw(){FREE.draft=null;$('drawPanel').classList.remove('open');rbRefresh();redrawFree();FREE.drawMarks();
  for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();}
 $('drawPanel').querySelectorAll('[data-dn]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.n=+b.dataset.dn;FREE.last.n=r.n;openDraw(d);});
 $('drawPanel').querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.type=b.dataset.dt;FREE.last.type=r.type;openDraw(d);});
@@ -877,7 +1121,7 @@ function smoothRoute(c,raw){
 function manualPath(c){const P=c.manual.map(p=>({...p}));P.seg={give:0,appr:'m'+c.id};return P;}
 function startRoute(c){routeCar=c;setMode('route');setHint('צייר עם האצבע את המסלול של הרכב, מהרכב והלאה');}
 
-const SCENES={round:ROUND,t:TJ,free:FREE};
+const SCENES={round:ROUND,round1:ROUND1,t:TJ_T,plus:TJ_P,free:FREE};
 let scene=ROUND;
 const store={};          // מצב שמור לכל סצנה
 let cars=[],strokes=[],uid=0,selected=null,mode='move',penColor=PENS[0],anim=null;
@@ -970,8 +1214,9 @@ function solidLines(){
  if(scene===FREE)return FREE.marks.filter(m=>m.type==='solid'||m.type==='island').map(m=>m.pts);
  if(scene===TJ){
   const out=[],G=TJ.geo(),md=TJ.median();
-  if(md==='line'||md==='island')(TJ.gapOpen()?[[-2400,C-G.sL],[C+G.sR,3600]]:[[-2400,3600]]).forEach(([a,b])=>out.push([{x:a,y:C},{x:b,y:C}]));
+  if(md==='line'||md==='island')(TJ.gapOpen()?[[-2400,G.xL],[G.xR,3600]]:[[-2400,3600]]).forEach(([a,b])=>out.push([{x:a,y:C},{x:b,y:C}]));
   if(TJ.cfg.S.dir==='two'&&(TJ.cfg.S.median==='line'||TJ.cfg.S.median==='island'))out.push([{x:C,y:G.bS+30},{x:C,y:3600}]);
+  if(TJ.arms.includes('N')&&TJ.cfg.N.dir==='two'&&(TJ.cfg.N.median==='line'||TJ.cfg.N.median==='island'))out.push([{x:C,y:-2400},{x:C,y:G.bN-30}]);
   return out;
  }
  return [];
@@ -1016,7 +1261,7 @@ function renderTargets(){
 }
 const PSPEED=55,PED_FAR=230; // עד כמה רחוק מהכביש אפשר להעמיד הולך רגל
 function pedPos(p,u=p._u??p.u){return TJ.xy(p.a,TJ.cross[p.a],u);}
-function pedHeading(p){const v={E:{x:0,y:-1},W:{x:0,y:1},S:{x:1,y:0}}[p.a];return headingOf(v.x*p.dir,v.y*p.dir);}
+function pedHeading(p){const v={E:{x:0,y:-1},W:{x:0,y:1},S:{x:1,y:0},N:{x:-1,y:0}}[p.a];return headingOf(v.x*p.dir,v.y*p.dir);}
 function renderPeds(){
  gPeds.innerHTML='';
  if(scene!==TJ)return;
@@ -1123,9 +1368,9 @@ function play(kind){
  for(const c of movers){const h=el('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':34,visibility:'hidden'},gBoom);h.textContent='✋';hands.set(c,h);}
  const now=performance.now();
  anim={kind,t:0,last:now,movers,booms:new Set(),reasons,hands};
- if(scene.lights&&T_ARMS.some(a=>scene.lightOn(a))){
+ if(scene.lights&&scene.lightKeys&&scene.lightKeys().some(a=>scene.lightOn(a))){
   anim.saveLights={...scene.lights};
-  const sGreen=scene.lights.S==='green'&&scene.lights.E!=='green'&&scene.lights.W!=='green';
+  const ks=scene.lightKeys().filter(k=>scene.lights[k]),sGreen=ks.some(k=>scene.lightGroup(k)===1&&scene.lights[k]==='green')&&!ks.some(k=>scene.lightGroup(k)===0&&scene.lights[k]==='green');
   anim.prog0=sGreen?PROGRAM.slice(0,4).reduce((x,p)=>x+p[2],0):0;
   if(kind==='safe'&&movers.some(c=>scene.lightOn(c.path.seg.appr)))reasons.add('ברמזור אדום או צהוב עוצרים לפני הצומת וממתינים לירוק');
  }
@@ -1250,9 +1495,9 @@ function runLights(t){
  for(const p of PROGRAM){if(u<p[2]){ph=p;break;}u-=p[2];}
  const blink=Math.floor(t*2)%2===1;
  let changed=blink!==anim.blink;anim.blink=blink;
- for(const a of T_ARMS){
+ for(const a of scene.lightKeys()){
   const cur=scene.lights[a];if(!cur||anim.saveLights[a]==='flash')continue;
-  const nx=a==='S'?ph[1]:ph[0];if(nx!==cur){scene.lights[a]=nx;changed=true;}
+  const nx=scene.lightGroup(a)===1?ph[1]:ph[0];if(nx!==cur){scene.lights[a]=nx;changed=true;}
  }
  if(changed)scene.drawMarks();
 }
@@ -1279,6 +1524,7 @@ svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e,e.deltaY>0?1.1:1/1.
 
 /* ---------- תמרורים: גרירה ושחרור ליד כניסה ---------- */
 function nearestApproach(p){
+ if(scene.nearestAp)return scene.nearestAp(p);
  let best=null,bd=1e9;
  for(const ap of scene.approaches()){const z=scene.xy(ap,scene.edge(ap)+150,scene.laneO(ap,'in',0)),d=Math.min(dist(p,z),dist(p,scene.signSpot(ap)));if(d<bd){bd=d;best=ap;}}
  return bd<190?best:null;
@@ -1290,7 +1536,7 @@ function previewSign(p){
 }
 function nearestCross(p){
  let best=null;
- for(const a of T_ARMS){
+ for(const a of TJ.arms){
   const sc=TJ.cross[a];if(sc==null)continue;
   const d=Math.abs(TJ.armDist(a,p)-sc),lo=TJ.loO(a)-PED_FAR,hi=TJ.hiO(a)+PED_FAR,u=Math.max(lo,Math.min(hi,TJ.armOff(a,p))),off=Math.abs(TJ.armOff(a,p)-u);
   const sc2=d+off;if(sc2<120&&(!best||sc2<best.sc))best={a,u,sc:sc2};
@@ -1304,43 +1550,58 @@ function bayFrame(b){
  return {pt:(s,d)=>roadAt(r,s,b.sign*(roadHalf(r)+d))};
 }
 const BAY_L=200,BAY_D=42,BAY_T=45;
-function bayDepth(t){return BAY_D*Math.max(0,Math.min(1,Math.min(t+BAY_L/2,BAY_L/2-t)/BAY_T));}
+const bayLen=b=>b.kind==='park'?BAY_L+140:BAY_L;
+function bayDepth(t,BAY_L){return BAY_D*Math.max(0,Math.min(1,Math.min(t+BAY_L/2,BAY_L/2-t)/BAY_T));}
 function drawBay(parent,b,ghost){
- const f=bayFrame(b);if(!f)return;
+ const f=bayFrame(b);if(!f)return;const BAY_L=bayLen(b),park=b.kind==='park';
  const g=el('g',{class:ghost?'':'bay','data-id':b.id,style:ghost?'':'cursor:grab',opacity:ghost?.7:1},parent);
  const outer=[],side=[],inner=[];
- for(let t=-BAY_L/2-24;t<=BAY_L/2+24;t+=8){const d=bayDepth(t);outer.push(f.pt(b.s+t,d+(d>0?SW:0)));}
- for(let t=-BAY_L/2;t<=BAY_L/2;t+=8)side.push(f.pt(b.s+t,bayDepth(t)));
+ for(let t=-BAY_L/2-24;t<=BAY_L/2+24;t+=8){const d=bayDepth(t,BAY_L);outer.push(f.pt(b.s+t,d+(d>0?SW:0)));}
+ for(let t=-BAY_L/2;t<=BAY_L/2;t+=8)side.push(f.pt(b.s+t,bayDepth(t,BAY_L)));
  for(let t=BAY_L/2;t>=-BAY_L/2;t-=8)inner.push(f.pt(b.s+t,-2));
  const P=a=>a.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ');
  const outIn=[];for(let t=BAY_L/2+24;t>=-BAY_L/2-24;t-=8)outIn.push(f.pt(b.s+t,0));
  el('polygon',{points:P(outer)+' '+P(outIn),fill:'#cfcabd'},g);
  el('polygon',{points:P(side)+' '+P(inner),fill:'#4b5056'},g);
- const l0=f.pt(b.s-BAY_L/2+BAY_T,0),l1=f.pt(b.s+BAY_L/2-BAY_T,0);
- el('line',{x1:l0.x,y1:l0.y,x2:l1.x,y2:l1.y,stroke:'#fff','stroke-width':4,'stroke-dasharray':'14 10'},g);
- const c=f.pt(b.s,BAY_D/2),c2=f.pt(b.s+10,BAY_D/2),h=Math.atan2(c2.y-c.y,c2.x-c.x)*180/Math.PI;
- const tx=el('text',{x:0,y:0,'text-anchor':'middle','dominant-baseline':'central','font-size':16,'font-weight':800,fill:'#ffeb3b',transform:`translate(${c.x} ${c.y}) rotate(${h})`},g);tx.textContent='אוטובוס';
+ if(park){
+  // חניה במקביל לכביש: קווי הפרדה בין המקומות ושלט P על המדרכה
+  const n=Math.floor((BAY_L-2*BAY_T)/58),st=(BAY_L-2*BAY_T)/n;
+  for(let i=0;i<=n;i++){const t=-BAY_L/2+BAY_T+i*st,q0=f.pt(b.s+t,2),q1=f.pt(b.s+t,BAY_D-2);el('line',{x1:q0.x,y1:q0.y,x2:q1.x,y2:q1.y,stroke:'#fff','stroke-width':3},g);}
+  for(const [t0,t1] of [[-BAY_L/2+BAY_T,BAY_L/2-BAY_T]]){const q0=f.pt(b.s+t0,1),q1=f.pt(b.s+t1,1);el('line',{x1:q0.x,y1:q0.y,x2:q1.x,y2:q1.y,stroke:'#fff','stroke-width':3,'stroke-dasharray':'10 8'},g);}
+  // אבן שפה כחול-לבן
+  const cb=[];for(let t=-BAY_L/2+BAY_T;t<=BAY_L/2-BAY_T;t+=6)cb.push(f.pt(b.s+t,BAY_D+3));
+  el('polyline',{points:P(cb),fill:'none',stroke:'#fff','stroke-width':6},g);
+  el('polyline',{points:P(cb),fill:'none',stroke:'#1565c0','stroke-width':6,'stroke-dasharray':'12 12'},g);
+  const sp=f.pt(b.s,BAY_D+SW+16),sg=el('g',{transform:`translate(${sp.x} ${sp.y})`},g);
+  el('rect',{x:-13,y:-13,width:26,height:26,rx:4,fill:'#1565c0',stroke:'#fff','stroke-width':2},sg);
+  el('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':18,'font-weight':800,fill:'#fff'},sg).textContent='P';
+ }else{
+  const l0=f.pt(b.s-BAY_L/2+BAY_T,0),l1=f.pt(b.s+BAY_L/2-BAY_T,0);
+  el('line',{x1:l0.x,y1:l0.y,x2:l1.x,y2:l1.y,stroke:'#ffd600','stroke-width':4,'stroke-dasharray':'14 10'},g);
+  const c=f.pt(b.s,BAY_D/2),c2=f.pt(b.s+10,BAY_D/2);let h=Math.atan2(c2.y-c.y,c2.x-c.x)*180/Math.PI;if(h>90)h-=180;if(h<-90)h+=180; // תמיד קריא
+  const tx=el('text',{x:0,y:0,'text-anchor':'middle','dominant-baseline':'central','font-size':16,'font-weight':800,fill:'#ffeb3b',transform:`translate(${c.x} ${c.y}) rotate(${h})`},g);tx.textContent='אוטובוס';
+ }
  const hit=[];for(let t=-BAY_L/2;t<=BAY_L/2;t+=10)hit.push(f.pt(b.s+t,BAY_D/2));
  el('polyline',{points:P(hit),fill:'none',stroke:'transparent','stroke-width':BAY_D+10},g);
 }
 // איפה מפרץ ייפול אם משחררים כאן
-function bayAt(p){
+function bayAt(p,kind='bus'){const BAY_L=kind==='park'?200+140:200;
  if(scene===TJ){
   const a=TJ.armOf(p);if(!a)return null;
   const o=TJ.armOff(a,p),hi=TJ.hiO(a),lo=TJ.loO(a);
   const sign=Math.abs(o-hi)<Math.abs(o-lo)?1:-1,edgeDist=sign>0?Math.abs(o-hi):Math.abs(o-lo);
   if(edgeDist>90)return null;
-  return {sc:'t',a,sign,s:Math.max(TJ.edge(a)+BAY_L/2+60,Math.min(560,TJ.armDist(a,p)))};
+  return {kind,sc:'t',a,sign,s:Math.max(TJ.edge(a)+BAY_L/2+60,Math.min(560,TJ.armDist(a,p)))};
  }
  if(scene===FREE){
   let best=null;for(const r of FREE.roads){if(r.type==='area')continue;const pr=roadProj(r,p);if(pr.end)continue;const ed=Math.abs(Math.abs(pr.o)-roadHalf(r));if(ed<90&&(!best||ed<best.ed))best={r,pr,ed};}
   if(!best||best.r.len<BAY_L+60)return null;
-  return {sc:'f',rid:best.r.id,sign:best.pr.o>=0?1:-1,s:Math.max(BAY_L/2+20,Math.min(best.r.len-BAY_L/2-20,best.pr.s))};
+  return {kind,sc:'f',rid:best.r.id,sign:best.pr.o>=0?1:-1,s:Math.max(BAY_L/2+20,Math.min(best.r.len-BAY_L/2-20,best.pr.s))};
  }
  return null;
 }
 function inBay(p){
- for(const b of (scene.bays||[])){const f=bayFrame(b);if(!f)continue;
+ for(const b of (scene.bays||[])){const f=bayFrame(b);if(!f)continue;const BAY_L=bayLen(b);
   for(let t=-BAY_L/2+BAY_T;t<=BAY_L/2-BAY_T;t+=6){const q0=f.pt(b.s+t,0),q1=f.pt(b.s+t,BAY_D);if(segPtDist(p,q0,q1)<5)return b;}}
  return null;
 }
@@ -1358,7 +1619,7 @@ function dropSign(t,p){
  const ap=nearestApproach(p);
  if(ap){scene.signs[ap]=t;setHint(`תמרור "${SIGN_NAME[t]}" הוצב`);}
  else setHint('התמרור הוסר');
- scene.drawMarks();renderAll();
+ scene.drawMarks();cars.forEach(refreshPath);renderAll();
 }
 
 /* ---------- חניון: רכבים ותמרורים ---------- */
@@ -1413,7 +1674,7 @@ function buildTray(){
     setHint('שחרר את כלי הרכב על נתיב בכביש');
    });
  }
- if(scene.signs){
+ if(scene===TJ){
   curTab='road';
   trayItem(`<svg width="36" height="44" viewBox="-18 -22 36 44"><rect x="-17" y="-21" width="34" height="42" rx="4" fill="#4b5056"/><rect x="-14" y="-4" width="28" height="8" fill="#fff"/></svg>`,'גרור קו עצירה לנתיבי הכניסה',
    p=>{},p=>{gGhost.innerHTML='';const a=TJ.armOf(p);if(a&&onRoad(p)&&TJ.nIn(a))TJ.drawStopLine(gGhost,a,TJ.slClamp(a,TJ.armDist(a,p)),true);},
@@ -1425,6 +1686,8 @@ function buildTray(){
    p=>{},p=>{gGhost.innerHTML='';const g=el('g',{transform:`translate(${p.x} ${p.y})`,opacity:.8},gGhost);el('ellipse',{rx:11,ry:6,fill:'#7e57c2'},g);el('circle',{r:5.5,fill:'#f2c094'},g);},
    (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const r=nearestCross(p);if(!r){setHint('קודם הצב מעבר חציה, ואז גרור אליו הולך רגל');return;}
     const mid=(TJ.loO(r.a)+TJ.hiO(r.a))/2;TJ.peds.push({id:++uid,a:r.a,u:r.u,dir:r.u<mid?1:-1});renderAll();setHint('לחיצה על הולך הרגל הופכת את כיוון ההליכה · גרירה משנה את המרחק שלו מהכביש');});
+ }
+ if(scene.signs){
   curTab='sign';
   trayItem(`<svg width="30" height="56" viewBox="-15 -35 30 70"><rect x="-13" y="-33" width="26" height="66" rx="6" fill="#1b1b1b" stroke="#555" stroke-width="2"/><circle cy="-20" r="8" fill="#ff1744"/><circle cy="0" r="8" fill="#ffc400"/><circle cy="20" r="8" fill="#00e676"/></svg>`,'גרור רמזור לכניסה לצומת',p=>ghostLight(p),p=>{ghostLight(p);previewLight(p);},(p,ok)=>{if(ok)dropLight('red',p);else{gGhost.innerHTML='';gHL.innerHTML='';}});
   for(const t of ['yield','stop'])trayItem(signIcon(t),`גרור תמרור "${SIGN_NAME[t]}" לכניסה לצומת`,p=>ghostSign(t,p),p=>{ghostSign(t,p);previewSign(p);},(p,ok)=>{if(ok)dropSign(t,p);else{gGhost.innerHTML='';gHL.innerHTML='';}});
@@ -1434,6 +1697,9 @@ function buildTray(){
   trayItem(`<svg width="40" height="44" viewBox="-20 -22 40 44"><path d="M-18 -8 L-10 -18 L10 -18 L18 -8 Z" fill="#4b5056"/><rect x="-19" y="-8" width="38" height="28" fill="#4b5056"/><line x1="-18" y1="-8" x2="18" y2="-8" stroke="#fff" stroke-width="2" stroke-dasharray="4 3"/><text x="0" y="9" text-anchor="middle" font-size="12" font-weight="800" fill="#ffeb3b">BUS</text></svg>`,'גרור מפרץ אוטובוס לשפת הכביש',
    p=>{},p=>{gGhost.innerHTML='';const b=bayAt(p);if(b)drawBay(gGhost,b,true);},
    (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=bayAt(p);if(!b){setHint('שחרר את המפרץ ליד שפת הכביש');return;}b.id=++uid;scene.bays.push(b);scene.drawMarks();renderAll();setHint('מפרץ אוטובוס הוצב · גרירה מזיזה אותו לאורך הכביש');});
+  trayItem(`<svg width="40" height="44" viewBox="-20 -22 40 44"><path d="M-18 -8 L-10 -18 L10 -18 L18 -8 Z" fill="#4b5056"/><rect x="-19" y="-8" width="38" height="28" fill="#4b5056"/><line x1="-18" y1="-8" x2="18" y2="-8" stroke="#fff" stroke-width="2"/><rect x="-9" y="-1" width="18" height="18" rx="3" fill="#1565c0"/><text x="0" y="9" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="800" fill="#fff">P</text></svg>`,'גרור חניה לשפת הכביש',
+   p=>{},p=>{gGhost.innerHTML='';const b=bayAt(p,'park');if(b)drawBay(gGhost,b,true);},
+   (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=bayAt(p,'park');if(!b){setHint('שחרר את החניה ליד שפת הכביש');return;}b.id=++uid;scene.bays.push(b);scene.drawMarks();renderAll();setHint('חניה הוצבה · גרור אליה רכבים · גרירה מזיזה אותה לאורך הכביש');});
  }
  applyTab();
 }
@@ -1566,7 +1832,7 @@ svg.addEventListener('pointermove',e=>{
  }
  if(bayDrag){
   bayDrag.moved=Math.max(bayDrag.moved,dist(p,bayDrag.start));if(bayDrag.moved<8)return;
-  const nb=bayAt(p);scene.bays=scene.bays.filter(x=>x!==bayDrag.b);bayDrag.to=nb;scene.drawMarks();gGhost.innerHTML='';if(nb)drawBay(gGhost,nb,true);
+  const nb=bayAt(p,bayDrag.b.kind);scene.bays=scene.bays.filter(x=>x!==bayDrag.b);bayDrag.to=nb;scene.drawMarks();gGhost.innerHTML='';if(nb)drawBay(gGhost,nb,true);
   return;
  }
  if(slDrag){
@@ -1615,6 +1881,8 @@ function endRStroke(p,ev){
   c.manual=smoothRoute(c,S.pts);c.exit=null;c.path=manualPath(c);routeCar=null;setMode('move');selected=c.id;renderAll();
   setHint('המסלול נשמר · ⚠️ / ✔ מריצים אותו · גרירת הרכב מבטלת אותו');return;
  }
+ if(FREE.tool==='arrow'){arrowTap(len<25?p:S.pts[0]);return;}
+ if(FREE.tool==='rb'){placeRb(len<25?[p]:S.pts);return;}
  if(len<25){
   const m=markAt(p);if(m){showDel(ev,()=>{FREE.marks=FREE.marks.filter(x=>x!==m);FREE.drawMarks();cars.forEach(refreshPath);renderAll();setHint(TOOL_NAME[m.type]+' הוסר');});return;}
   const h=FREE.roadAtPoint(p);if(h)openDraw({edit:h.r});return;
@@ -1656,7 +1924,7 @@ function endPointer(e){
  }
  if(bayDrag){
   const B=bayDrag;bayDrag=null;gGhost.innerHTML='';
-  if(B.moved<8){showDel(e,()=>{scene.bays=scene.bays.filter(x=>x!==B.b);scene.drawMarks();renderAll();setHint('המפרץ הוסר');});return;}
+  if(B.moved<8){showDel(e,()=>{scene.bays=scene.bays.filter(x=>x!==B.b);scene.drawMarks();renderAll();setHint(B.b.kind==='park'?'החניה הוסרה':'המפרץ הוסר');});return;}
   if(B.to&&!del){B.to.id=B.b.id;scene.bays.push(B.to);}
   scene.drawMarks();renderAll();if(!B.to||del)setHint('המפרץ הוסר');return;
  }
@@ -1678,7 +1946,7 @@ function endPointer(e){
  if(signDrag){
   const S=signDrag;signDrag=null;
   if(S.moved<8&&!del){scene.signs[S.ap]=S.t;gGhost.innerHTML='';gHL.innerHTML='';scene.drawMarks();renderAll();
-   showDel(e,()=>{scene.signs[S.ap]=null;scene.drawMarks();renderAll();setHint('התמרור הוסר');});return;}
+   showDel(e,()=>{scene.signs[S.ap]=null;scene.drawMarks();cars.forEach(refreshPath);renderAll();setHint('התמרור הוסר');});return;}
   dropSign(S.t,del?FAR:svgPt(e));return;
  }
  if(lightDrag){
@@ -1753,9 +2021,10 @@ function setRoadMode(on){
  if(scene===TJ){TJ.drawMarks();renderAll();}
  if(on)setHint('⚙ משנה כביש · לחיצה על קו אמצע צהוב משנה אותו · לחיצה על חץ מחליפה אותו');
 }
-const DIRS={main:[['two','⇄ דו סטרי'],['west','חד סטרי ⬅'],['east','חד סטרי ➡']],S:[['two','⇅ דו סטרי'],['in','חד סטרי ⬆ לצומת'],['out','חד סטרי ⬇ מהצומת']]};
+const DIRS={main:[['two','⇄ דו סטרי'],['west','חד סטרי ⬅'],['east','חד סטרי ➡']],S:[['two','⇅ דו סטרי'],['in','חד סטרי ⬆ לצומת'],['out','חד סטרי ⬇ מהצומת']],N:[['two','⇅ דו סטרי'],['in','חד סטרי ⬇ לצומת'],['out','חד סטרי ⬆ מהצומת']]};
+const RP_NAME={main:'הכביש הראשי',S:'הכביש למטה',N:'הכביש למעלה'};
 function openRoadPanel(k){
- rpArm=k;$('rpTitle').textContent=k==='main'?'הכביש הראשי':'הכביש למטה';
+ rpArm=k;$('rpTitle').textContent=RP_NAME[k];
  const c=TJ.cfg[k],box=$('rpDirs');
  box.innerHTML='';
  for(const [d,label] of DIRS[k]){const b=document.createElement('button');b.textContent=label;b.classList.toggle('on',c.dir===d);b.onclick=()=>setDir(d);box.appendChild(b);}
@@ -1765,7 +2034,7 @@ function openRoadPanel(k){
 }
 let medKey='main';
 function openMedPanel(k=medKey){
- medKey=k;rpArm=null;$('rpTitle').textContent=k==='main'?'קו האמצע – הכביש הראשי':'קו האמצע – הכביש למטה';
+ medKey=k;rpArm=null;$('rpTitle').textContent='קו האמצע – '+RP_NAME[k];
  const m=TJ.cfg[k];
  $('rpLanes').style.display=$('rpDirs').style.display='none';$('rpMed').style.display='';
  $('rpGap').style.display=k!=='main'||m.median==='dash'?'none':'';
@@ -1776,8 +2045,8 @@ function openMedPanel(k=medKey){
 function setDir(d){
  if(!rpArm)return;
  const prev=TJ.cfg[rpArm].dir;TJ.cfg[rpArm].dir=d;
- if(!T_ARMS.some(a=>TJ.nIn(a))||!T_ARMS.some(a=>TJ.nOut(a))){TJ.cfg[rpArm].dir=prev;setHint('חייב להישאר לפחות כביש אחד שנכנסים ממנו וכביש אחד שיוצאים אליו');return;}
- for(const a of T_ARMS)TJ.arrows[a]={};
+ if(!TJ.arms.some(a=>TJ.nIn(a))||!TJ.arms.some(a=>TJ.nOut(a))){TJ.cfg[rpArm].dir=prev;setHint('חייב להישאר לפחות כביש אחד שנכנסים ממנו וכביש אחד שיוצאים אליו');return;}
+ for(const a of TJ.arms)TJ.arrows[a]={};
  openRoadPanel(rpArm);rebuildT();
 }
 // גרירת החלון
@@ -1791,14 +2060,14 @@ function setDir(d){
 }
 function rebuildT(){
  if(anim)resetAnim();
- for(const a of T_ARMS)if(!TJ.nIn(a)){TJ.signs[a]=null;TJ.stopLines[a]=null;}
+ for(const a of TJ.arms)if(!TJ.nIn(a)){TJ.signs[a]=null;TJ.stopLines[a]=null;}
  gScene.innerHTML='';TJ.draw();TJ.drawMarks();
  for(const c of cars){TJ.snap(c);refreshPath(c);}
  renderAll();
 }
-$('roadPanel').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{if(!rpArm)return;TJ.cfg[rpArm].n=+b.dataset.n;for(const a of T_ARMS)TJ.arrows[a]={};openRoadPanel(rpArm);rebuildT();});
+$('roadPanel').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{if(!rpArm)return;TJ.cfg[rpArm].n=+b.dataset.n;for(const a of TJ.arms)TJ.arrows[a]={};openRoadPanel(rpArm);rebuildT();});
 function medChanged(){
- for(const a of T_ARMS)TJ.arrows[a]={};
+ for(const a of TJ.arms)TJ.arrows[a]={};
  openMedPanel();rebuildT();
  const m=TJ.cfg[medKey],name={dash:'קו מקווקו',line:'קו רציף',island:'שטח הפרדה'}[m.median];
  if(medKey==='S'){setHint('הכביש למטה: '+name);return;}
@@ -1820,7 +2089,7 @@ function loadThree(){
  });
 }
 async function openDriverView(){
- if(scene!==TJ){setHint('מבט נהג זמין כרגע בצומת T');return;}
+ if(scene!==TJ_T){setHint('מבט נהג זמין כרגע בצומת T');return;}
  const c=sel();
  if(!c){setHint('קודם לחץ על רכב, ואז על 👁 מבט נהג');return;}
  if(TJ.roadMode)setRoadMode(false);
@@ -1908,7 +2177,7 @@ function buildStatic(){
  const away=a=>{const f=dirVec(IN_ROT[a]);return Math.atan2(f.x,f.y);};       // פונה לנהגים שיוצאים מהצומת
  const pole=(p,h)=>{const m=new T.Mesh(new T.CylinderGeometry(0.9,0.9,h,8),new T.MeshLambertMaterial({color:'#8a8a8a'}));m.position.set(p.x,h/2,p.y);g.add(m);};
  const plate=(t,p,h,ry)=>{const m=new T.Mesh(new T.PlaneGeometry(20,20),new T.MeshBasicMaterial({map:signTex(t),transparent:true,side:T.DoubleSide}));m.position.set(p.x,h,p.y);m.rotation.y=ry;g.add(m);};
- for(const a of T_ARMS){
+ for(const a of TJ.arms){
   if(TJ.signs[a]&&TJ.nIn(a)){const p=TJ.signSpot(a);pole(p,30);plate(TJ.signs[a],p,33,toward(a));}
   const d=TJ.armCfg(a).dir;
   if(d!=='two'){const p=TJ.autoSpot(a);pole(p,30);plate(d==='in'?'noentry':'oneway',p,33,away(a));}
@@ -1979,17 +2248,18 @@ $('v3close').onclick=closeDriverView;
 function loadScene(name){
  if(anim){anim=null;gBoom.innerHTML='';for(const c of cars){delete c.ax;delete c.ay;delete c.ar;c._crashed=false;c._tilt=0;}}
  if(scene){store[scene.name]={cars,strokes};cars.forEach(c=>c.el.remove());strokes.forEach(s=>s.el.remove());}
+ if(TJ.roadMode)setRoadMode(false);
+ if(name==='t'||name==='plus')TJ=SCENES[name];
  scene=SCENES[name];selected=null;
  gScene.innerHTML='';gHL.innerHTML='';gTargets.innerHTML='';
  scene.draw();scene.drawMarks();
  $('marks').style.display=name==='round'?'':'none';
- $('roadBtn').style.display=name==='t'||name==='free'?'':'none';
+ $('roadBtn').style.display=name==='t'||name==='plus'||name==='free'?'':'none';
  $('roadBtn').innerHTML=name==='free'?'🖌<span class="t"> בנייה</span>':'🛣<span class="t"> כביש</span>';
  if(mode==='road'||mode==='route')setMode('move');
- FREE.draft=null;$('drawPanel').classList.remove('open');
+ FREE.draft=null;$('drawPanel').classList.remove('open');$('rbPanel').classList.remove('open');
  $('eyeBtn').style.display=name==='t'?'':'none';
  closeDriverView();
- if(name!=='t'&&TJ.roadMode)setRoadMode(false);
  const st=store[name];
  if(st){cars=st.cars;strokes=st.strokes;cars.forEach(c=>gCars.appendChild(c.el));strokes.forEach(s=>gPen.appendChild(s.el));}
  else{cars=[];strokes=[];scene.init();}
