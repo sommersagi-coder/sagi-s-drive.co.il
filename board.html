@@ -173,6 +173,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
 </div>
 
 <script>
+const hist={stack:[],timer:null,busy:false}; // היסטוריה לצעד אחורה
 {
 const NS='http://www.w3.org/2000/svg';
 const svg=document.getElementById('svg');
@@ -407,7 +408,7 @@ const MOVE={EW:'S',ES:'L',EN:'R',WE:'S',WS:'R',WN:'L',SE:'R',SW:'L',SN:'S',NS:'S
 const MOVE_NAME={S:'ישר',L:'שמאלה',R:'ימינה'};
 const IN_ROT={E:-90,W:90,S:0,N:180};
 const RIGHT_OF={W:'S',S:'E',E:'N',N:'W'}; // מי מגיע מימינך
-const SIGN_NAME={yield:'תן זכות קדימה',stop:'עצור',m123:'התמזגות – דרך צדדית מימין',m124:'התמזגות – דרך צדדית משמאל',m125:'התמזגות עם כביש ראשי מימין',m126:'התמזגות עם כביש ראשי משמאל'};
+const SIGN_NAME={oneway:'חד סטרי',noentry:'אין כניסה',yield:'תן זכות קדימה',stop:'עצור',m123:'התמזגות – דרך צדדית מימין',m124:'התמזגות – דרך צדדית משמאל',m125:'התמזגות עם כביש ראשי מימין',m126:'התמזגות עם כביש ראשי משמאל'};
 const MERGE_SIGNS=['m123','m124','m125','m126'];
 const dirVec=r=>({x:Math.sin(rad(r)),y:-Math.cos(rad(r))});
 
@@ -596,7 +597,7 @@ function makeJunction(withN){
     const sp=this.signSpot(a),sg=el('g',{class:'sign','data-appr':a,transform:`translate(${sp.x} ${sp.y})`,style:'cursor:grab'},gMarks);
     el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);
     el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},sg);
-    signShape(t,sg);
+    signShape(t,sg,IN_ROT[a]);
    }
    if(this.lights[a]&&ni){
     const sp=this.lightSpot(a),lg=el('g',{class:'tlight','data-appr':a,transform:`translate(${sp.x} ${sp.y})`,style:'cursor:pointer'},gMarks);
@@ -766,7 +767,7 @@ function makeJunction(withN){
  yieldRule(q){
   const a=q.A.path.seg,b=q.B.path.seg;
   {const r=mergeRule(q);if(r)return r;}
-  const sA=this.lightOn(a.appr)?null:this.signs[a.appr],sB=this.lightOn(b.appr)?null:this.signs[b.appr];
+  const yS=k=>['yield','stop'].includes(this.signs[k])?this.signs[k]:null,sA=this.lightOn(a.appr)?null:yS(a.appr),sB=this.lightOn(b.appr)?null:yS(b.appr);
   const signWhy=s=>`רכב עם תמרור "${SIGN_NAME[s]}" נותן זכות קדימה`;
   if(a.appr===b.appr)return {aYields:q.tA>=q.tB,why:'במעבר בין נתיבים, מי שמגיע אחרון ממתין'};
   if(sA&&!sB)return {aYields:true,why:signWhy(sA)};
@@ -1030,7 +1031,7 @@ const FREE={
    const c=this.ctl[k];if(!this.roads.some(r=>r.id===c.rid)){delete this.ctl[k];delete this.signs[k];delete this.lights[k];continue;}
    const t=this.signs[k];
    if(t){const sp=this.signSpot(k),sg=el('g',{class:'sign','data-appr':k,transform:`translate(${sp.x} ${sp.y})`,style:'cursor:grab'},gMarks);
-    el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},sg);signShape(t,sg);}
+    el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},sg);{const r=this.roads.find(x=>x.id===c.rid),q=roadAt(r,c.s,0);signShape(t,sg,headingOf(q.tx*c.dir,q.ty*c.dir));}}
    if(this.lights[k]){const sp=this.lightSpot(k),o=t?{x:sp.x,y:sp.y}:sp,lg=el('g',{class:'tlight','data-appr':k,transform:`translate(${o.x} ${o.y})`,style:'cursor:pointer'},gMarks);
     if(t){const r=this.roads.find(x=>x.id===c.rid),q=roadAt(r,c.s-c.dir*60,this.ctlSide(c)*(roadHalf(r)+30));lg.setAttribute('transform',`translate(${q.x} ${q.y})`);}
     el('rect',{x:-26,y:-36,width:52,height:72,fill:'transparent'},lg);
@@ -1514,7 +1515,9 @@ function roadHandleMove(D,p){
   else{let i=0;while(i<O.length-1&&D.L[i]<D.len-keep)i++;r.pts=[...linePts(p,O[i]),...O.slice(i+1)];}
  }
  if(r.pts.length<2)return;prepRoad(r);
- for(const nb of D.nbs||[]){const tgt=nb.my==='s'?r.pts[0]:r.pts[r.pts.length-1];if(D.h!=='m'&&D.h!==nb.my)continue;
+ if(false)for(const nb of D.nbs||[]){const tgt=nb.my==='s'?r.pts[0]:r.pts[r.pts.length-1];if(D.h!=='m'&&D.h!==nb.my)continue; // כבישים מחוברים לא זזים יחד – הם מתנתקים
+  roadHandleMove({r:nb.r,h:nb.end,orig:nb.orig,L:nb.L,len:nb.len,start:{x:0,y:0},nbs:[]},tgt);}
+ if(false)for(const nb of D.tNbs||[]){const tgt=roadAt(r,Math.max(0,Math.min(r.len,nb.s)),0);
   roadHandleMove({r:nb.r,h:nb.end,orig:nb.orig,L:nb.L,len:nb.len,start:{x:0,y:0},nbs:[]},tgt);}
  prepRoad(r);redrawFree();FREE.drawMarks();
 }
@@ -1724,7 +1727,7 @@ function renderPeds(){
  }
 }
 function placePeds(){for(const p of TJ.peds){if(!p.el)continue;const q=pedPos(p);p.el.setAttribute('transform',`translate(${q.x} ${q.y}) rotate(${pedHeading(p)+(p._fall?80:0)})`);}}
-function renderAll(){
+function renderAll(){histMark();
  renderPeds();
  for(const c of cars){if(!anim)placeCar(c);c.el.querySelector('.sel').setAttribute('visibility',c.id===selected?'visible':'hidden');}
  const n=renderPaths();
@@ -2169,7 +2172,9 @@ function dropSign(t,p){
 /* ---------- חניון: רכבים ותמרורים ---------- */
 const tray=$('tray');
 const carIcon=col=>`<svg width="30" height="52" viewBox="-15 -26 30 52"><rect x="-13" y="-23" width="26" height="46" rx="7" fill="${col}" stroke="#0008" stroke-width="1.5"/><rect x="-10" y="-13" width="20" height="9" rx="2" fill="#1c2733"/><rect x="-10" y="11" width="20" height="6" rx="2" fill="#1c2733"/></svg>`;
-const signIcon=t=>MERGE_SIGNS.includes(t)
+const signIcon=t=>t==='oneway'?`<svg width="44" height="40" viewBox="-24 -20 48 40"><rect x="-22" y="-15" width="44" height="30" rx="3" fill="#1565c0" stroke="#fff" stroke-width="2.5"/><path d="M -14 -3 H 4 V -9 L 15 0 L 4 9 V 3 H -14 Z" fill="#fff"/></svg>`
+ :t==='noentry'?`<svg width="40" height="40" viewBox="-24 -24 48 48"><circle r="20" fill="#d50000" stroke="#fff" stroke-width="3"/><rect x="-13" y="-4" width="26" height="8" fill="#fff"/></svg>`
+ :MERGE_SIGNS.includes(t)
  ?`<svg width="40" height="40" viewBox="-24 -24 48 48"><path d="M 0 -21 L 21 16 L -21 16 Z" fill="#fff" stroke="#d50000" stroke-width="4.5" stroke-linejoin="round"/>${mergeSignPaths(t).map(([d,w])=>`<path d="${d}" stroke="#111" stroke-width="${w}" fill="none" stroke-linecap="round" transform="translate(0 2) scale(.9)"/>`).join('')}</svg>`
  :t==='yield'
  ?`<svg width="40" height="40" viewBox="-24 -24 48 48"><path d="M -21 -14 L 21 -14 L 0 21 Z" fill="#fff" stroke="#d50000" stroke-width="5" stroke-linejoin="round"/></svg>`
@@ -2240,7 +2245,7 @@ function buildTray(){
    p=>{},p=>{gGhost.innerHTML='';const b=blinkAt(p);if(b){const g=el('g',{transform:`translate(${b.x} ${b.y}) rotate(${b.rot})`,opacity:.8},gGhost);blinkShape(g);}},
    (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=blinkAt(p);if(!b){setHint('שחרר את הרמזור ליד שפת הכביש');return;}b.id=++uid;scene.blinks.push(b);scene.drawMarks();renderAll();
     setHint('רמזור צהוב מהבהב: מזהיר שיש מעבר חציה – להאט ולתת זכות קדימה להולכי רגל במעבר · גרירה מזיזה, לחיצה מסירה');});
-  for(const t of (scene===FREE?['yield','stop',...MERGE_SIGNS]:['yield','stop']))trayItem(signIcon(t),`גרור תמרור "${SIGN_NAME[t]}" ${scene===FREE?'לשפת הכביש':'לכניסה לצומת'}`,p=>ghostSign(t,p),p=>{ghostSign(t,p);previewSign(p);},(p,ok)=>{if(ok)dropSign(t,p);else{gGhost.innerHTML='';gHL.innerHTML='';}});
+  for(const t of (scene===FREE?['yield','stop','oneway','noentry',...MERGE_SIGNS]:['yield','stop','oneway','noentry']))trayItem(signIcon(t),`גרור תמרור "${SIGN_NAME[t]}" ${scene===FREE?'לשפת הכביש':'לכניסה לצומת'}`,p=>ghostSign(t,p),p=>{ghostSign(t,p);previewSign(p);},(p,ok)=>{if(ok)dropSign(t,p);else{gGhost.innerHTML='';gHL.innerHTML='';}});
  }
  if(scene.bays){
   curTab='road';
@@ -2324,7 +2329,12 @@ svg.addEventListener('pointerdown',e=>{
  {const rh=e.target.closest('.rhandle');if(rh&&scene===FREE&&FREE.draft&&FREE.draft.edit){const r=FREE.draft.edit;
   // כבישים שמחוברים לקצוות (קצה לקצה) זזים יחד איתו
   const nbs=[];for(const o of FREE.roads){if(o===r||o.type==='area')continue;for(const E of roadEnds(o))for(const my of ['s','e']){const P0=my==='s'?r.pts[0]:r.pts[r.pts.length-1];if(dist(E.p,P0)<4)nbs.push({r:o,end:E.end,my,orig:o.pts.map(q=>({x:q.x,y:q.y})),L:[...o.L],len:o.len});}}
-  rdrag={r,h:rh.dataset.h,start:p,orig:r.pts.map(q=>({x:q.x,y:q.y})),L:[...r.L],len:r.len,nbs};return;}}
+  // כבישים שנגמרים על הכביש הזה (צומת) – הקצה שלהם זז יחד איתו; וקצוות של הכביש הזה שיושבים על כביש אחר
+  const tNbs=[],myT=[];
+  for(const o of FREE.roads){if(o===r||o.type==='area')continue;
+   for(const E of roadEnds(o)){const pr=roadProj(r,E.p);if(pr.d<6&&!nbs.some(n=>n.r===o&&n.end===E.end))tNbs.push({r:o,end:E.end,s:pr.s,orig:o.pts.map(q=>({x:q.x,y:q.y})),L:[...o.L],len:o.len});}
+   for(const my of ['s','e']){const P0=my==='s'?r.pts[0]:r.pts[r.pts.length-1],pr=roadProj(o,P0);if(pr.d<6&&!nbs.some(n=>n.r===o))myT.push({my,B:o});}}
+  rdrag={r,h:rh.dataset.h,start:p,orig:r.pts.map(q=>({x:q.x,y:q.y})),L:[...r.L],len:r.len,nbs,tNbs,myT};return;}}
  if(mode==='road'||mode==='route'){rstroke={pts:[p],el:el('polyline',{fill:'none',stroke:mode==='road'?(FREE.tool==='island'?'#d32f2f':'#ffeb3b'):(routeCar?routeCar.color:'#fff'),'stroke-width':mode==='road'?10:7,'stroke-linecap':'round','stroke-linejoin':'round','stroke-dasharray':mode==='route'?'12 8':'none',points:`${p.x},${p.y}`},gGhost)};return;}
  if(anim)return;
  if(scene===TJ&&TJ.roadMode){
@@ -2496,6 +2506,9 @@ function endPointer(e){
    const q2=D.h==='e'?roadAt(r,Math.max(0,r.len-60)):roadAt(r,Math.min(r.len,60)),vl=dist(q2,e)||1,J=endJoin(e,r,{x:(q2.x-e.x)/vl,y:(q2.y-e.y)/vl});if(J)tgt=J.p;
    else{let best=null;for(const o of FREE.roads){if(o===r||o.type==='area')continue;const pr=roadProj(o,e);if(pr.d<roadHalf(o)+SW+90&&(!best||pr.d<best.d))best=pr;}if(best)tgt=best.q;}
    if(tgt)roadHandleMove(D,tgt);}
+  // קצה של הכביש שישב על כביש אחר (צומת) – חוזר לשבת עליו אחרי ההזזה
+  if(false)for(const t of D.myT||[]){if(D.h!=='m'&&D.h!==t.my)continue;const r=D.r,P0=t.my==='s'?r.pts[0]:r.pts[r.pts.length-1],pr=roadProj(t.B,P0);
+   if(pr.d>2)roadHandleMove({r,h:t.my,orig:r.pts.map(q=>({x:q.x,y:q.y})),L:[...r.L],len:r.len,start:{x:0,y:0},nbs:[]},pr.q);}
   rdrag=null;rbRefresh();redrawFree();FREE.drawMarks();for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();setHint('הכביש עודכן · ✓ אישור לסיום');return;}
  if(rstroke){endRStroke(svgPt(e),e);return;}
  if(stroke){if(stroke.pts.length<2)stroke.el.remove();else strokes.push(stroke);stroke=null;renderAll();return;}
@@ -2578,7 +2591,7 @@ PENS.forEach((col,i)=>{const b=document.createElement('button');b.className='sw 
 const er=document.createElement('button');er.id='erase';er.textContent='🧽';er.title='מחק';er.onclick=()=>setMode(mode==='erase'?'pen':'erase');pt.appendChild(er);
 const un=document.createElement('button');un.id='undo';un.textContent='↶';un.title='בטל ציור';un.onclick=()=>{const s=strokes.pop();if(s)s.el.remove();renderAll();};pt.appendChild(un);
 const cl=document.createElement('button');cl.id='penClear';cl.textContent='🗑';cl.title='נקה את כל הציור';cl.onclick=()=>{strokes.forEach(s=>s.el.remove());strokes=[];renderAll();setHint('הציור נמחק');};pt.appendChild(cl);
-function setMode(m){
+function setMode(m){setTimeout(updUndo,0);
  if(m!=='route')routeCar=null;
  $('roadBtn').classList.toggle('on',m==='road'||(scene===TJ&&TJ.roadMode));
  $('buildTools').style.display=m==='road'&&scene===FREE?'flex':'none';
@@ -2593,7 +2606,24 @@ function setMode(m){
 $('pen').onclick=()=>{closeDriverView();setMode(mode==='move'?'pen':'move');};
 $('danger').onclick=()=>{if(mode!=='move')setMode('move');play('danger');};
 $('safe').onclick=()=>{if(mode!=='move')setMode('move');play('safe');};
-$('reset').onclick=resetAnim;
+/* ---------- צעד אחורה בזמן בנייה ---------- */
+function histKey(){try{const d=snapshot();delete d.uid;return JSON.stringify(d);}catch(e){return null;}}
+function histMark(){if(hist.busy||anim||!scene)return;clearTimeout(hist.timer);hist.timer=setTimeout(()=>{if(anim||hist.busy)return;const k=histKey();if(!k)return;if(k!==hist.stack[hist.stack.length-1]){hist.stack.push(k);if(hist.stack.length>40)hist.stack.shift();}},350);}
+function buildMode(){return (scene===FREE&&mode==='road')||(scene===TJ&&TJ.roadMode);}
+function updUndo(){const b=$('reset');if(!b)return;b.innerHTML=buildMode()?'↶<span class="t"> צעד אחורה</span>':'↺<span class="t"> חזרה</span>';}
+function undoStep(){
+ clearTimeout(hist.timer);const cur=histKey();
+ if(cur&&cur!==hist.stack[hist.stack.length-1])hist.stack.push(cur);
+ if(hist.stack.length<2){setHint('אין עוד צעדים לחזור אחורה');return;}
+ hist.stack.pop();const prev=JSON.parse(hist.stack[hist.stack.length-1]);prev.uid=uid;
+ const v={...view},m=mode,tool=FREE.tool,rm=scene===TJ&&TJ.roadMode;hist.busy=true;
+ if(FREE.draft){FREE.draft=null;$('drawPanel').classList.remove('open');}
+ restore(prev);view=v;applyView();
+ if(m==='road'&&scene===FREE){setMode('road');setTool(tool);}
+ if(rm&&scene===TJ)setRoadMode(true);
+ hist.busy=false;updUndo();setHint('חזרת צעד אחד אחורה');
+}
+$('reset').onclick=()=>{if(buildMode())undoStep();else resetAnim();};
 
 $('fit').onclick=()=>{view=homeView();applyView();};
 $('marks').onclick=()=>{
@@ -2628,7 +2658,7 @@ function snapshot(){
  if(scene===ROUND)d.data={marked};
  else if(scene===TJ){const {signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks}=TJ;d.data=clone({signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks});}
  else if(scene===FREE)d.data=clone({roads:FREE.roads.map(r=>({id:r.id,pts:r.pts.map(rp),n:r.n,type:r.type,mergeBay:r.mergeBay})),bays:FREE.bays,marks:FREE.marks,
-  rbs:FREE.rbs.map(rb=>({cx:rb.cx,cy:rb.cy,n:rb.n,big:rb.big})),signs:FREE.signs,lights:FREE.lights,ctl:FREE.ctl,last:FREE.last,lastRb:FREE.lastRb,blinks:FREE.blinks,isles:FREE.isles.map(is=>({id:is.id,seed:is.seed,style:is.style}))});
+  rbs:FREE.rbs.map(rb=>({cx:rb.cx,cy:rb.cy,n:rb.n,big:rb.big})),signs:FREE.signs,lights:FREE.lights,ctl:Object.fromEntries(Object.entries(FREE.ctl).filter(([k])=>FREE.signs[k]||FREE.lights[k])),last:FREE.last,lastRb:FREE.lastRb,blinks:FREE.blinks,isles:FREE.isles.map(is=>({id:is.id,seed:is.seed,style:is.style}))});
  return d;
 }
 function restore(d){
@@ -2698,7 +2728,7 @@ $('sFile').onchange=e=>{
 
 /* ---------- הגדרות כביש (צומת T) ---------- */
 let rpArm=null;
-function setRoadMode(on){
+function setRoadMode(on){setTimeout(updUndo,0);
  if(on)closeDriverView();
  TJ.roadMode=on;$('roadBtn').classList.toggle('on',on);
  if(!on){$('roadPanel').classList.remove('open');rpArm=null;}
@@ -2949,6 +2979,7 @@ function loadScene(name){
  else{cars=[];strokes=[];scene.init();}
  sceneMenu.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.scene===name));
  view=homeView();applyView();
+ if(!hist.busy){hist.stack=[];}
  buildTray();renderAll();
 }
 sceneMenu.querySelectorAll('button').forEach(b=>b.onclick=()=>{closePops();if(b.dataset.scene!==scene.name)loadScene(b.dataset.scene);});
