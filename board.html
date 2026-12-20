@@ -878,17 +878,21 @@ function roadProj(r,p){
 // קצוות של כביש: הנקודה והכיוון שיוצא ממנו החוצה
 function roadEnds(r){const a=roadAt(r,0),b=roadAt(r,r.len);return [{r,end:'s',p:r.pts[0],out:{x:-a.tx,y:-a.ty}},{r,end:'e',p:r.pts[r.pts.length-1],out:{x:b.tx,y:b.ty}}];}
 // קצה שמגיע ליד קצה של כביש אחר – ממשיך אותו בדיוק, באותו קו
-function endJoin(e,skip){let best=null;for(const r of FREE.roads){if(r===skip||r.type==='area')continue;for(const E of roadEnds(r)){const d=dist(e,E.p);if(d<roadHalf(r)+SW+70&&(!best||d<best.d))best={...E,d};}}return best;}
+function endJoin(e,skip,v){let best=null;for(const r of FREE.roads){if(r===skip||r.type==='area')continue;for(const E of roadEnds(r)){const d=dist(e,E.p);if(d>=roadHalf(r)+SW+70||(best&&d>=best.d))continue;
+  // רק אם הכביש החדש באמת ממשיך את הקצה (באותו כיוון), והקצה עוד לא מחובר לכביש אחר
+  if(v&&v.x*E.out.x+v.y*E.out.y<0.5)continue;
+  if(FREE.roads.some(o=>o!==r&&o!==skip&&o.type!=='area'&&roadEnds(o).some(F=>dist(F.p,E.p)<4)))continue;
+  best={...E,d};}}return best;}
 // כביש מעוקל: שומרים על הצורה שציירת, רק מחליקים את הרעד של היד
 function smoothRoad(raw,skip,snapRoads=true){
  let P=[raw[0]];for(const p of raw)if(dist(p,P[P.length-1])>=10)P.push(p);
  if(P.length<2)return null;
  for(let k=0;k<4;k++){const Q=[P[0]];for(let i=1;i<P.length-1;i++)Q.push({x:(P[i-1].x+2*P[i].x+P[i+1].x)/4,y:(P[i-1].y+2*P[i].y+P[i+1].y)/4});Q.push(P[P.length-1]);P=Q;}
  if(snapRoads)for(const kk of ['first','last']){const k=kk==='first'?0:P.length-1,e=P[k];
-  {const J=endJoin(e,skip);if(J){const ext=[];for(let t=0;t<=60;t+=10)ext.push({x:J.p.x+J.out.x*t,y:J.p.y+J.out.y*t});
+  {const nb0=P[k===0?Math.min(5,P.length-1):Math.max(0,P.length-6)],vl=dist(nb0,e)||1,J=endJoin(e,skip,{x:(nb0.x-e.x)/vl,y:(nb0.y-e.y)/vl});if(J){const ext=[];for(let t=0;t<=60;t+=10)ext.push({x:J.p.x+J.out.x*t,y:J.p.y+J.out.y*t});
     if(k===0){while(P.length>2&&dist(P[0],J.p)<60)P.shift();P=[...ext,...P];}else{while(P.length>2&&dist(P[P.length-1],J.p)<60)P.pop();P=[...P,...ext.reverse()];}continue;}}
   let best=null;
-  for(const r of FREE.roads){if(r===skip||r.type==='area')continue;const pr=roadProj(r,e);if(pr.d<roadHalf(r)+SW+70&&(!best||pr.d<best.d))best=pr;}
+  for(const r of FREE.roads){if(r===skip||r.type==='area')continue;const pr=roadProj(r,e);const oth=P[k===0?P.length-1:0];if(dist(pr.q,oth)<Math.max(80,dist(e,oth)*.5))continue;if(pr.d<roadHalf(r)+SW+90&&(!best||pr.d<best.d))best=pr;}
   if(best){e.x=best.q.x;e.y=best.q.y;}}
  const Rr=[P[0]];
  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],n=Math.max(1,Math.ceil(dist(a,b)/6));for(let k=1;k<=n;k++)Rr.push({x:a.x+(b.x-a.x)*k/n,y:a.y+(b.y-a.y)*k/n});}
@@ -912,22 +916,32 @@ function straighten(raw,skip,snapRoads=true){
  for(let i=1;i<V.length;i++){const p=W[i-1],q=V[i],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy),ang=Math.atan2(dy,dx),sn=Math.round(ang/(Math.PI/4))*(Math.PI/4);
   W.push(Math.abs(ang-sn)<rad(12)?{x:p.x+Math.cos(sn)*len,y:p.y+Math.sin(sn)*len}:{...q});}
  // חיבור הקצוות לכביש קיים שקרוב אליהם
- const fixed={first:false,last:false};
+ const fixed={first:false,last:false},tRoad={};
  for(const kk of (snapRoads?['first','last']:[])){
   const k=kk==='first'?0:W.length-1,e=W[k];
-  {const J=endJoin(e,skip);if(J){e.x=J.p.x;e.y=J.p.y;const nb=W[k===0?1:k-1],L0=nb?dist(nb,e):0,c={x:J.p.x+J.out.x*Math.min(90,L0*.45),y:J.p.y+J.out.y*Math.min(90,L0*.45)};
+  {const nb0=W[k===0?1:k-1],vl=nb0?dist(nb0,e)||1:1,J=nb0?endJoin(e,skip,{x:(nb0.x-e.x)/vl,y:(nb0.y-e.y)/vl}):null;if(J){e.x=J.p.x;e.y=J.p.y;const nb=W[k===0?1:k-1],L0=nb?dist(nb,e):0,c={x:J.p.x+J.out.x*Math.min(90,L0*.45),y:J.p.y+J.out.y*Math.min(90,L0*.45)};
     if(L0>40)W.splice(k===0?1:k,0,c);fixed[kk]=k===0?2:2;continue;}}
   let best=null;
-  for(const r of FREE.roads){if(r===skip||r.type==='area')continue;const pr=roadProj(r,e);if(pr.d<roadHalf(r)+SW+70&&(!best||pr.d<best.d))best=pr;}
+  for(const r of FREE.roads){if(r===skip||r.type==='area')continue;const pr=roadProj(r,e);const oth=W[k===0?W.length-1:0];if(dist(pr.q,oth)<Math.max(80,dist(e,oth)*.5))continue; // לא מצמידים אם הכביש יתכווץ לכלום
+   if(pr.d<roadHalf(r)+SW+90&&(!best||pr.d<best.d))best={...pr,r};}
   if(best){
    // הקצה נצמד לאמצע הכביש הקיים, כך שהצומת נפתח לגמרי
    const nb=W[k===0?1:k-1];
    if(nb&&dist(nb,best.q)<40)W.splice(k===0?1:k-1,1);
-   e.x=best.q.x;e.y=best.q.y;fixed[kk]=1;
+   {const jp=[];for(const E of roadEnds(best.r))if(dist(E.p,best.q)<roadHalf(best.r)+30)jp.push(E.p); // קרוב לקצה של הכביש – נצמדים בדיוק לקצה
+    if(jp.length){jp.sort((a,b)=>dist(a,best.q)-dist(b,best.q));best.q=jp[0];}}
+   e.x=best.q.x;e.y=best.q.y;fixed[kk]=1;tRoad[kk]=best.r;
   }
  }
  // אחרי שהקצה נצמד לכביש אחר, מיישרים מחדש את הכיוונים מהקצה הקבוע (כדי שהכביש לא ייצא עקום)
  const snapDir=(p,q)=>{const dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy),ang=Math.atan2(dy,dx),sn=Math.round(ang/(Math.PI/4))*(Math.PI/4);return Math.abs(ang-sn)<rad(12)?{x:p.x+Math.cos(sn)*len,y:p.y+Math.sin(sn)*len}:q;};
+ // שני הקצוות קבועים וכביש ישר: מחליקים קצה שנצמד לאמצע כביש, כדי שהכביש יישאר בכיוון ישר
+ if(fixed.first&&fixed.last&&W.length===2)for(const kk of ['last','first']){const R0=tRoad[kk];if(!R0)continue;
+  const i=kk==='first'?0:1,o=W[1-i],want=snapDir(o,W[i]);if(want===W[i])continue;
+  if(roadEnds(R0).some(E=>dist(E.p,W[i])<4))continue; // קצה שנצמד לנקודת חיבור נשאר במקום
+  const u={x:want.x-o.x,y:want.y-o.y},ul=Math.hypot(u.x,u.y)||1;let bestP=null,bd=1e9;
+  for(let s2=0;s2<=R0.len;s2+=3){const q=roadAt(R0,s2,0),t=((q.x-o.x)*u.x+(q.y-o.y)*u.y)/ul,d=Math.abs((q.x-o.x)*u.y-(q.y-o.y)*u.x)/ul;if(t>0&&d<bd){bd=d;bestP=q;}}
+  if(bestP&&bd<3&&dist(bestP,W[i])<45){W[i].x=bestP.x;W[i].y=bestP.y;break;}}
  if(fixed.first&&!fixed.last){const st=fixed.first===2?2:1;for(let i=st;i<W.length;i++){const q=snapDir(W[i-1],W[i]);W[i].x=q.x;W[i].y=q.y;}}
  else if(fixed.last&&!fixed.first){const st=fixed.last===2?W.length-3:W.length-2;for(let i=st;i>=0;i--){const q=snapDir(W[i+1],W[i]);W[i].x=q.x;W[i].y=q.y;}}
  // עיגול פינות
@@ -1252,14 +1266,26 @@ function makeCorner(P1,u1,P2,u2){
 function freeCorners(){
  const out=[],rs=FREE.roads.filter(r=>r.type!=='area'),nrm=(r,s)=>{const q=roadAt(r,s,0);return {x:-q.ty,y:q.tx};};
  const inRb=p=>FREE.rbs.some(rb=>Math.hypot(p.x-rb.cx,p.y-rb.cy)<rb.R.edge+10);
- // צומת T: קצה של כביש שנגמר באמצע כביש אחר
+ // צומת: קצה של כביש שנגמר על כביש אחר (באמצע שלו, או בנקודה שבה שני כבישים מתחברים קצה לקצה)
  for(const A of rs)for(const E of roadEnds(A)){
   if(inRb(E.p))continue;
-  for(const B of rs){if(B===A)continue;const pr=roadProj(B,E.p);if(pr.end||pr.d>6)continue;
-   const sA=E.end==='e'?A.len:0,u1={x:-E.out.x,y:-E.out.y},nA=nrm(A,sA),hA=roadHalf(A),hB=roadHalf(B);
-   const back=roadAt(A,E.end==='e'?Math.max(0,A.len-120):Math.min(A.len,120)),sideB=roadProj(B,back).o>=0?1:-1,qB=roadAt(B,pr.s,0),tB={x:qB.tx,y:qB.ty};
-   const P2=roadAt(B,pr.s,sideB*hB);
-   for(const sg of [1,-1]){const P1=roadAt(A,sA,sg*hA),u2=(tB.x*nA.x+tB.y*nA.y)*sg>0?tB:{x:-tB.x,y:-tB.y};const c=makeCorner(P1,u1,P2,u2);if(c)out.push(c);}
+  const sA=E.end==='e'?A.len:0,u1={x:-E.out.x,y:-E.out.y},nA=nrm(A,sA),hA=roadHalf(A);
+  const back=roadAt(A,E.end==='e'?Math.max(0,A.len-120):Math.min(A.len,120));
+  const dirs=[];
+  for(const B of rs){if(B===A)continue;const pr=roadProj(B,E.p);if(pr.d>Math.min(hA,30))continue;
+   const sB=Math.max(0,Math.min(B.len,pr.s)),qB=roadAt(B,sB,0),tB={x:qB.tx,y:qB.ty},nB=nrm(B,sB),hB=roadHalf(B);
+   const atS=sB<=Math.max(12,hA),atE=sB>=B.len-Math.max(12,hA);
+   // כביש שממשיך את A באותו קו – זה לא צומת
+   if((atS||atE)&&!(atS&&atE)){const inw=atS?tB:{x:-tB.x,y:-tB.y};if(inw.x*E.out.x+inw.y*E.out.y>0.8)continue;}
+   const sideB=((back.x-qB.x)*nB.x+(back.y-qB.y)*nB.y)>=0?1:-1;
+   const P2=roadAt(B,sB,sideB*hB);
+   if(!atS)dirs.push({u:{x:-tB.x,y:-tB.y},P2});
+   if(!atE)dirs.push({u:tB,P2});
+  }
+  if(!dirs.length)continue;
+  for(const sg of [1,-1]){
+   let best=null;for(const d of dirs){const k=(d.u.x*nA.x+d.u.y*nA.y)*sg;if(k>0.2&&(!best||k>best.k))best={...d,k};}
+   if(!best)continue;const c=makeCorner(roadAt(A,sA,sg*hA),u1,best.P2,best.u);if(c)out.push(c);
   }
  }
  // הצטלבות: שני כבישים שחוצים זה את זה באמצע
@@ -2464,7 +2490,13 @@ function endPointer(e){
  if(ptrs.size===0)ignore=false;
  if(e.pointerId!==primary)return;
  primary=null;
- if(rdrag){rdrag=null;rbRefresh();redrawFree();FREE.drawMarks();for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();setHint('הכביש עודכן · ✓ אישור לסיום');return;}
+ if(rdrag){
+  const D=rdrag;
+  if(D.h!=='m'){const r=D.r,e=D.h==='e'?r.pts[r.pts.length-1]:r.pts[0];let tgt=null;
+   const q2=D.h==='e'?roadAt(r,Math.max(0,r.len-60)):roadAt(r,Math.min(r.len,60)),vl=dist(q2,e)||1,J=endJoin(e,r,{x:(q2.x-e.x)/vl,y:(q2.y-e.y)/vl});if(J)tgt=J.p;
+   else{let best=null;for(const o of FREE.roads){if(o===r||o.type==='area')continue;const pr=roadProj(o,e);if(pr.d<roadHalf(o)+SW+90&&(!best||pr.d<best.d))best=pr;}if(best)tgt=best.q;}
+   if(tgt)roadHandleMove(D,tgt);}
+  rdrag=null;rbRefresh();redrawFree();FREE.drawMarks();for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();setHint('הכביש עודכן · ✓ אישור לסיום');return;}
  if(rstroke){endRStroke(svgPt(e),e);return;}
  if(stroke){if(stroke.pts.length<2)stroke.el.remove();else strokes.push(stroke);stroke=null;renderAll();return;}
  if(mode==='erase'){renderAll();return;}
