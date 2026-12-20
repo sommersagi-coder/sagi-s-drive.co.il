@@ -40,6 +40,7 @@ button:focus-visible{outline:3px solid #ffd54f;outline-offset:2px}
 #bubbles button{color:#fff;font-weight:700;border-radius:22px;padding:8px 14px;box-shadow:0 4px 14px #0008;white-space:nowrap}
 #delBubble{background:#c62828}
 #routeBubble{background:#1565c0}
+#dualBubble{background:#2e7d32}
 svg,#tray,#tray *{-webkit-touch-callout:none}
 #view3d{position:absolute;inset:0;display:none;z-index:2;background:#a9d6f5}
 #view3d.open{display:block}
@@ -140,7 +141,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
   <div id="hint"></div>
   <div id="trayTabs"><button data-tab="veh">🚗<span class="t"> רכבים</span></button><button data-tab="sign">🛑<span class="t"> תמרורים</span></button><button data-tab="road">🛣<span class="t"> תוספות</span></button></div>
   <div id="tray"></div>
-  <div id="bubbles"><button id="routeBubble">✍ צייר מסלול</button><button id="delBubble">🗑 הסר</button></div>
+  <div id="bubbles"><button id="routeBubble">✍ צייר מסלול</button><button id="dualBubble"></button><button id="delBubble">🗑 הסר</button></div>
   <div id="view3d"><canvas id="c3d"></canvas><div class="v3top"><span id="v3label"></span><button id="v3close">✕ חזרה למפה</button></div></div>
   <div id="savePanel">
    <div class="rpHead"><b>📂 התרחישים שלי</b><button id="sClose">✕</button></div>
@@ -417,7 +418,7 @@ function makeJunction(withN){
  return {
  name:withN?'plus':'t',arms:withN?['E','W','S','N']:['E','W','S'],
  home:withN?{x:C-450,y:C-450,w:900}:{x:C-400,y:C-330,w:800},phone:.7,boxRules:true,
- signs:K(),cross:K(),stopLines:K(),lights:K(),
+ signs:K(),cross:K(),stopLines:K(),lights:K(),dual:{},
  cfg:{main:{n:1,dir:'two',median:'dash',gap:true},S:{n:1,dir:'two',median:'dash'},N:{n:1,dir:'two',median:'dash'}},
  bays:[],peds:[],slips:[],blinks:[],
  arrows:withN?{E:{},W:{},S:{},N:{}}:{E:{},W:{},S:{}},
@@ -598,6 +599,8 @@ function makeJunction(withN){
     el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);
     el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},sg);
     signShape(t,sg,IN_ROT[a]);
+    if(this.dual[a]){const mp=this.mirrorSpot(a),mg=el('g',{class:'sign','data-appr':a,transform:`translate(${mp.x} ${mp.y})`,style:'cursor:grab'},gMarks);
+     el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},mg);el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},mg);signShape(t,mg,IN_ROT[a]);}
    }
    if(this.lights[a]&&ni){
     const sp=this.lightSpot(a),lg=el('g',{class:'tlight','data-appr':a,transform:`translate(${sp.x} ${sp.y})`,style:'cursor:pointer'},gMarks);
@@ -609,6 +612,8 @@ function makeJunction(withN){
     const sp=this.autoSpot(a),g=el('g',{class:'autosign',transform:`translate(${sp.x} ${sp.y})`,'pointer-events':'none'},gMarks);
     el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},g);
     signShape(d==='in'?'noentry':'oneway',g,IN_ROT[a]+180);
+    if(d==='in'){const p2=this.autoSpot2(a),g2=el('g',{class:'autosign',transform:`translate(${p2.x} ${p2.y})`,'pointer-events':'none'},gMarks);
+     el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},g2);signShape('noentry',g2,IN_ROT[a]+180);}
    }
    if(this.roadMode){
     const p=this.xy(a,e+170,0);
@@ -665,6 +670,10 @@ function makeJunction(withN){
  lightGroup(a){return a==='S'||a==='N'?1:0;},
  lightBlocks(c){const l=this.lights[c.path.seg.appr];return !!l&&l!=='flash'&&l!=='green';},
  autoSpot(a){return this.xy(a,this.edge(a)+62,this.loO(a)-34);},
+ // התמרור השני – בצד שמאל של הנוסעים לצומת (אחרי התמרור האוטומטי של חד סטרי, אם יש)
+ mirrorSpot(a){return this.xy(a,this.edge(a)+(this.armCfg(a).dir!=='two'?130:70),this.loO(a)-34);},
+ // אין כניסה אוטומטי גם בצד השני
+ autoSpot2(a){return this.xy(a,this.edge(a)+(this.signs[a]||this.lights[a]?135:62),this.hiO(a)+34);},
  approaches(){return this.arms.filter(a=>this.nIn(a)>0);},
  onRoad(p){
   if(inBay(p))return true;
@@ -959,7 +968,7 @@ function straighten(raw,skip,snapRoads=true){
 }
 const FREE={
  name:'free',home:{x:C-450,y:C-450,w:900},
- roads:[],draft:null,last:{n:1,type:'two'},bays:[],marks:[],blinks:[],isles:[],tool:'road',rbs:[],signs:{},lights:{},ctl:{},lastRb:{n:2,big:true},rbSel:null,
+ roads:[],draft:null,last:{n:1,type:'two'},bays:[],marks:[],blinks:[],isles:[],tool:'road',rbs:[],signs:{},lights:{},ctl:{},dual:{},lastRb:{n:2,big:true},rbSel:null,
  all(){return this.draft&&!this.draft.edit?[...this.roads,this.draft]:this.roads;},
  draw(){
   grass();
@@ -1005,18 +1014,22 @@ const FREE={
   }
  },
  // ---- תמרורים ורמזורים: כל אחד שייך לכביש, לכיוון נסיעה ולמקום לאורך הכביש
- ctlSide(c){const r=this.roads.find(x=>x.id===c.rid);return r&&r.type==='two'?c.dir:1;},
- nearestAp(p){
+ ctlSide(c){return c.dir||1;},
+ nearestAp(p,t){
   let best=null;
   for(const r of this.roads){if(r.type==='area')continue;const pr=roadProj(r,p);if(pr.end)continue;const h=roadHalf(r);if(pr.d>h+110)continue;if(!best||pr.d<best.pr.d)best={r,pr};}
   if(!best)return null;
-  const {r,pr}=best,dir=r.type==='two'?(pr.o>=0?1:-1):1,s=Math.max(40,Math.min(r.len-40,pr.s));
+  const {r,pr}=best,dir=r.type==='two'?(pr.o>=0?1:-1):(t==='noentry'?-1:1),s=Math.max(40,Math.min(r.len-40,pr.s));
   // אם יש כבר תמרור/רמזור קרוב באותו כיוון – משתמשים באותו מקום
   for(const k in this.ctl){const c=this.ctl[k];if(c.rid===r.id&&c.dir===dir&&Math.abs(c.s-s)<45&&(this.signs[k]||this.lights[k]))return k;}
   const k='f'+r.id+':'+dir+':'+Math.round(s/5)*5;this.ctl[k]={rid:r.id,dir,s:Math.round(s/5)*5};return k;
  },
  ctlPt(k,extra){const c=this.ctl[k];if(!c)return {x:-1e5,y:-1e5};const r=this.roads.find(x=>x.id===c.rid);if(!r)return {x:-1e5,y:-1e5};return roadAt(r,c.s,this.ctlSide(c)*(roadHalf(r)+extra));},
  signSpot(k){return this.ctlPt(k,34);},
+ // התמרור השני – בצד השמאלי של הכביש (מבחינת הנוסעים שהתמרור מיועד להם)
+ mirrorSpot(k){const c=this.ctl[k];if(!c)return {x:-1e5,y:-1e5};const r=this.roads.find(x=>x.id===c.rid);if(!r)return {x:-1e5,y:-1e5};
+  let s=c.s;for(const k2 in this.ctl){const c2=this.ctl[k2];if(k2!==k&&c2.rid===c.rid&&c2.dir===-c.dir&&(this.signs[k2]||this.lights[k2])&&Math.abs(c2.s-s)<50)s=c.s-c.dir*60;}
+  return roadAt(r,s,-this.ctlSide(c)*(roadHalf(r)+34));},
  lightSpot(k){return this.ctlPt(k,30);},
  lightOn(k){const l=this.lights[k];return !!l&&l!=='flash';},
  lightBlocks(c){const k=c.path.seg.ctl;const l=k&&this.lights[k];return !!l&&l!=='flash'&&l!=='green';},
@@ -1028,10 +1041,12 @@ const FREE={
  },
  drawCtl(){
   for(const k in this.ctl){
-   const c=this.ctl[k];if(!this.roads.some(r=>r.id===c.rid)){delete this.ctl[k];delete this.signs[k];delete this.lights[k];continue;}
+   const c=this.ctl[k];if(!this.roads.some(r=>r.id===c.rid)){delete this.ctl[k];delete this.signs[k];delete this.lights[k];delete this.dual[k];continue;}
    const t=this.signs[k];
    if(t){const sp=this.signSpot(k),sg=el('g',{class:'sign','data-appr':k,transform:`translate(${sp.x} ${sp.y})`,style:'cursor:grab'},gMarks);
-    el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},sg);{const r=this.roads.find(x=>x.id===c.rid),q=roadAt(r,c.s,0);signShape(t,sg,headingOf(q.tx*c.dir,q.ty*c.dir));}}
+    el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},sg);el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},sg);{const r=this.roads.find(x=>x.id===c.rid),q=roadAt(r,c.s,0);signShape(t,sg,headingOf(q.tx*c.dir,q.ty*c.dir));
+     if(this.dual[k]){const mp=this.mirrorSpot(k),mg=el('g',{class:'sign','data-appr':k,transform:`translate(${mp.x} ${mp.y})`,style:'cursor:grab'},gMarks);
+      el('rect',{x:-30,y:-30,width:60,height:76,fill:'transparent'},mg);el('line',{x1:0,y1:10,x2:0,y2:42,stroke:'#666','stroke-width':4},mg);signShape(t,mg,headingOf(q.tx*c.dir,q.ty*c.dir));}}}
    if(this.lights[k]){const sp=this.lightSpot(k),o=t?{x:sp.x,y:sp.y}:sp,lg=el('g',{class:'tlight','data-appr':k,transform:`translate(${o.x} ${o.y})`,style:'cursor:pointer'},gMarks);
     if(t){const r=this.roads.find(x=>x.id===c.rid),q=roadAt(r,c.s-c.dir*60,this.ctlSide(c)*(roadHalf(r)+30));lg.setAttribute('transform',`translate(${q.x} ${q.y})`);}
     el('rect',{x:-26,y:-36,width:52,height:72,fill:'transparent'},lg);
@@ -1160,7 +1175,7 @@ const FREE={
  },
  stopAt(Y,k,dY){const sg=Y.path.seg;if(k==='merge')return Y._L[sg.merge]-4;if(sg.ctl&&sg.ringStart==null)return Y._L[sg.give];if(sg.ringStart!=null&&k===0)return Y._L[sg.give];if(sg.ringStart!=null&&k===1)return Y._L[sg.lcStart]-5;return dY-45;},
  mustStop(c){const k=c.path.seg.ctl;return !!k&&!this.lightOn(k)&&this.signs[k]==='stop';},
- init(){this.blinks=[];this.isles=[];this.rbs=[];this.signs={};this.lights={};this.ctl={};$('rbPanel').classList.remove('open');this.roads=[prepRoad({id:++uid,pts:straighten([{x:C-1300,y:C},{x:C+1300,y:C}],null),n:1,type:'two'})];redrawFree();this.drawMarks();}
+ init(){this.blinks=[];this.isles=[];this.rbs=[];this.signs={};this.lights={};this.ctl={};this.dual={};$('rbPanel').classList.remove('open');this.roads=[prepRoad({id:++uid,pts:straighten([{x:C-1300,y:C},{x:C+1300,y:C}],null),n:1,type:'two'})];redrawFree();this.drawMarks();}
 };
 /* ---------- כיכר גמישה בכביש החופשי ---------- */
 // מחבר את הכבישים לכיכר: כביש שעובר דרכה מתפצל, וקצה שנכנס אליה מתיישר לכיוון המרכז
@@ -1974,15 +1989,15 @@ function zoomAt(client,factor){
 svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e,e.deltaY>0?1.1:1/1.1);},{passive:false});
 
 /* ---------- תמרורים: גרירה ושחרור ליד כניסה ---------- */
-function nearestApproach(p){
- if(scene.nearestAp)return scene.nearestAp(p);
+function nearestApproach(p,t){
+ if(scene.nearestAp)return scene.nearestAp(p,t);
  let best=null,bd=1e9;
  for(const ap of scene.approaches()){const z=scene.xy(ap,scene.edge(ap)+150,scene.laneO(ap,'in',0)),d=Math.min(dist(p,z),dist(p,scene.signSpot(ap)));if(d<bd){bd=d;best=ap;}}
  return bd<190?best:null;
 }
 function ghostSign(t,p){gGhost.innerHTML='';const g=el('g',{transform:`translate(${p.x} ${p.y})`,opacity:.85},gGhost);signShape(t,g);}
-function previewSign(p){
- gHL.innerHTML='';const ap=nearestApproach(p);if(!ap)return;
+function previewSign(p,t){
+ gHL.innerHTML='';const ap=nearestApproach(p,t);if(!ap)return;
  const sp=scene.signSpot(ap);el('circle',{cx:sp.x,cy:sp.y,r:34,fill:'#ffeb3b',opacity:.45},gHL);
 }
 function nearestCross(p){
@@ -2161,10 +2176,10 @@ function dropLight(st,p){
  else setHint('הרמזור הוסר');
  scene.drawMarks();cars.forEach(refreshPath);renderAll();
 }
-function dropSign(t,p){
+function dropSign(t,p,dual){
  gGhost.innerHTML='';gHL.innerHTML='';
- const ap=nearestApproach(p);
- if(ap){scene.signs[ap]=t;setHint(`תמרור "${SIGN_NAME[t]}" הוצב`);}
+ const ap=nearestApproach(p,t);
+ if(ap){scene.signs[ap]=t;if(scene.dual){if(dual)scene.dual[ap]=true;else delete scene.dual[ap];}setHint(`תמרור "${SIGN_NAME[t]}" הוצב`);}
  else setHint('התמרור הוסר');
  scene.drawMarks();cars.forEach(refreshPath);renderAll();
 }
@@ -2245,7 +2260,7 @@ function buildTray(){
    p=>{},p=>{gGhost.innerHTML='';const b=blinkAt(p);if(b){const g=el('g',{transform:`translate(${b.x} ${b.y}) rotate(${b.rot})`,opacity:.8},gGhost);blinkShape(g);}},
    (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const b=blinkAt(p);if(!b){setHint('שחרר את הרמזור ליד שפת הכביש');return;}b.id=++uid;scene.blinks.push(b);scene.drawMarks();renderAll();
     setHint('רמזור צהוב מהבהב: מזהיר שיש מעבר חציה – להאט ולתת זכות קדימה להולכי רגל במעבר · גרירה מזיזה, לחיצה מסירה');});
-  for(const t of (scene===FREE?['yield','stop','oneway','noentry',...MERGE_SIGNS]:['yield','stop','oneway','noentry']))trayItem(signIcon(t),`גרור תמרור "${SIGN_NAME[t]}" ${scene===FREE?'לשפת הכביש':'לכניסה לצומת'}`,p=>ghostSign(t,p),p=>{ghostSign(t,p);previewSign(p);},(p,ok)=>{if(ok)dropSign(t,p);else{gGhost.innerHTML='';gHL.innerHTML='';}});
+  for(const t of (scene===FREE?['yield','stop','oneway','noentry',...MERGE_SIGNS]:['yield','stop','oneway','noentry']))trayItem(signIcon(t),`גרור תמרור "${SIGN_NAME[t]}" ${scene===FREE?'לשפת הכביש':'לכניסה לצומת'}`,p=>ghostSign(t,p),p=>{ghostSign(t,p);previewSign(p,t);},(p,ok)=>{if(ok)dropSign(t,p);else{gGhost.innerHTML='';gHL.innerHTML='';}});
  }
  if(scene.bays){
   curTab='road';
@@ -2294,15 +2309,18 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('#svg,#tray,#sta
 // כפתור "הסר" ליד פריט שנלחץ
 let delAction=null,delTimer=null;
 let routeAction=null;
-function showDel(e,action,route){
+let dualAction=null;
+function showDel(e,action,route,dual){
  const b=$('bubbles'),r=$('stage').getBoundingClientRect();
  routeAction=route||null;$('routeBubble').style.display=route?'':'none';
+ dualAction=dual?dual.fn:null;$('dualBubble').style.display=dual?'':'none';if(dual)$('dualBubble').textContent=dual.on?'⇆ רק צד אחד':'⇆ שני הצדדים';
  b.style.left=Math.max(50,Math.min(r.width-50,e.clientX-r.left))+'px';b.style.top=Math.max(50,e.clientY-r.top)+'px';
  delAction=action;b.classList.add('open');clearTimeout(delTimer);delTimer=setTimeout(hideDel,4000);
 }
-function hideDel(){$('bubbles').classList.remove('open');delAction=null;routeAction=null;}
+function hideDel(){$('bubbles').classList.remove('open');delAction=null;routeAction=null;dualAction=null;}
 $('bubbles').addEventListener('pointerdown',e=>{e.stopPropagation();});
 $('routeBubble').onclick=()=>{const a=routeAction;hideDel();if(a)a();};
+$('dualBubble').onclick=()=>{const a=dualAction;hideDel();if(a)a();};
 $('delBubble').onclick=()=>{const a=delAction;hideDel();if(a)a();};
 // לחיצה ארוכה
 let lpTimer=null,longPressed=false;
@@ -2316,7 +2334,7 @@ svg.addEventListener('pointerdown',e=>{
  if(ptrs.size===2){
   if(stroke){stroke.el.remove();stroke=null;}
   if(drag)finishDrag(true);
-  if(signDrag){dropSign(signDrag.t,signDrag.from);signDrag=null;}
+  if(signDrag){dropSign(signDrag.t,signDrag.from,signDrag.dual);signDrag=null;}
   primary=null;
   const pi=pinchInfo();pinch={d0:pi.d,w0:view.w,last:pi.mid};
   return;
@@ -2368,9 +2386,9 @@ svg.addEventListener('pointerdown',e=>{
  if(tl&&scene.lights){const ap=tl.dataset.appr;lightDrag={ap,st:scene.lights[ap],start:p,moved:0};startLong(e,ev=>showDel(ev,()=>{scene.lights[ap]=null;scene.drawMarks();cars.forEach(refreshPath);renderAll();setHint('הרמזור הוסר');}));return;}
  const sg=e.target.closest('.sign');
  if(sg&&scene.signs){
-  const ap=sg.dataset.appr,t=scene.signs[ap];
+  const ap=sg.dataset.appr,t=scene.signs[ap],dual=!!(scene.dual&&scene.dual[ap]);
   scene.signs[ap]=null;scene.drawMarks();
-  signDrag={t,ap,from:scene.signSpot(ap),start:p,moved:0};ghostSign(t,p);
+  signDrag={t,ap,dual,from:scene.signSpot(ap),start:p,moved:0};ghostSign(t,p);
   return;
  }
  const tg=e.target.closest('.tgt');
@@ -2436,7 +2454,7 @@ svg.addEventListener('pointermove',e=>{
   TJ.cross[xDrag.a]=null;TJ.drawMarks();gGhost.innerHTML='';if(ok)TJ.drawCross(gGhost,a,xDrag.to.s,true);
   return;
  }
- if(signDrag){signDrag.moved=Math.max(signDrag.moved,dist(p,signDrag.start));ghostSign(signDrag.t,p);previewSign(p);return;}
+ if(signDrag){signDrag.moved=Math.max(signDrag.moved,dist(p,signDrag.start));ghostSign(signDrag.t,p);previewSign(p,signDrag.t);return;}
  if(lightDrag){
   lightDrag.moved=Math.max(lightDrag.moved,dist(p,lightDrag.start));if(lightDrag.moved>8)cancelLong();
   if(lightDrag.moved>8){if(scene.lights[lightDrag.ap]){scene.lights[lightDrag.ap]=null;scene.drawMarks();}ghostLight(p);previewLight(p);}
@@ -2563,8 +2581,9 @@ function endPointer(e){
  if(signDrag){
   const S=signDrag;signDrag=null;
   if(S.moved<8&&!del){scene.signs[S.ap]=S.t;gGhost.innerHTML='';gHL.innerHTML='';scene.drawMarks();renderAll();
-   showDel(e,()=>{scene.signs[S.ap]=null;scene.drawMarks();cars.forEach(refreshPath);renderAll();setHint('התמרור הוסר');});return;}
-  dropSign(S.t,del?FAR:svgPt(e));return;
+   showDel(e,()=>{scene.signs[S.ap]=null;if(scene.dual)delete scene.dual[S.ap];scene.drawMarks();cars.forEach(refreshPath);renderAll();setHint('התמרור הוסר');},null,
+    scene.dual?{on:S.dual,fn:()=>{if(S.dual)delete scene.dual[S.ap];else scene.dual[S.ap]=true;scene.drawMarks();renderAll();setHint(S.dual?'התמרור נשאר רק בצד ימין':'התמרור הוצב בשני צידי הכביש');}}:null);return;}
+  dropSign(S.t,del?FAR:svgPt(e),S.dual);return;
  }
  if(lightDrag){
   const L=lightDrag;lightDrag=null;
@@ -2656,9 +2675,9 @@ function snapshot(){
   cars:cars.map(c=>({type:c.type,color:c.color,x:c.x,y:c.y,rot:c.rot,exit:c.exit,manual:c.manual?c.manual.map(rp):null})),
   strokes:strokes.map(s=>({pts:s.pts.map(rp),color:s.el.getAttribute('stroke'),w:+s.el.getAttribute('stroke-width')}))};
  if(scene===ROUND)d.data={marked};
- else if(scene===TJ){const {signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks}=TJ;d.data=clone({signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks});}
+ else if(scene===TJ){const {signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks,dual}=TJ;d.data=clone({signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks,dual});}
  else if(scene===FREE)d.data=clone({roads:FREE.roads.map(r=>({id:r.id,pts:r.pts.map(rp),n:r.n,type:r.type,mergeBay:r.mergeBay})),bays:FREE.bays,marks:FREE.marks,
-  rbs:FREE.rbs.map(rb=>({cx:rb.cx,cy:rb.cy,n:rb.n,big:rb.big})),signs:FREE.signs,lights:FREE.lights,ctl:Object.fromEntries(Object.entries(FREE.ctl).filter(([k])=>FREE.signs[k]||FREE.lights[k])),last:FREE.last,lastRb:FREE.lastRb,blinks:FREE.blinks,isles:FREE.isles.map(is=>({id:is.id,seed:is.seed,style:is.style}))});
+  rbs:FREE.rbs.map(rb=>({cx:rb.cx,cy:rb.cy,n:rb.n,big:rb.big})),signs:FREE.signs,dual:FREE.dual,lights:FREE.lights,ctl:Object.fromEntries(Object.entries(FREE.ctl).filter(([k])=>FREE.signs[k]||FREE.lights[k])),last:FREE.last,lastRb:FREE.lastRb,blinks:FREE.blinks,isles:FREE.isles.map(is=>({id:is.id,seed:is.seed,style:is.style}))});
  return d;
 }
 function restore(d){
@@ -2669,10 +2688,10 @@ function restore(d){
  uid=Math.max(uid,d.uid||0);
  const D=d.data||{};
  if(scene===ROUND&&D.marked!=null)marked=D.marked;
- if(scene===TJ)Object.assign(TJ,clone(D));
+ if(scene===TJ){TJ.dual={};Object.assign(TJ,clone(D));}
  if(scene===FREE){
   FREE.roads=(D.roads||[]).map(r=>prepRoad({id:r.id,pts:r.pts,n:r.n,type:r.type,mergeBay:r.mergeBay}));
-  FREE.bays=D.bays||[];FREE.marks=D.marks||[];FREE.signs=D.signs||{};FREE.lights=D.lights||{};FREE.ctl=D.ctl||{};FREE.blinks=D.blinks||[];FREE.isles=D.isles||[];
+  FREE.bays=D.bays||[];FREE.marks=D.marks||[];FREE.signs=D.signs||{};FREE.dual=D.dual||{};FREE.lights=D.lights||{};FREE.ctl=D.ctl||{};FREE.blinks=D.blinks||[];FREE.isles=D.isles||[];
   if(D.last)FREE.last=D.last;if(D.lastRb)FREE.lastRb=D.lastRb;
   FREE.rbs=(D.rbs||[]).map(r=>rbNew(r.cx,r.cy,r.n,r.big));rbRefresh();
  }
@@ -2892,9 +2911,9 @@ function buildStatic(){
  const pole=(p,h)=>{const m=new T.Mesh(new T.CylinderGeometry(0.9,0.9,h,8),new T.MeshLambertMaterial({color:'#8a8a8a'}));m.position.set(p.x,h/2,p.y);g.add(m);};
  const plate=(t,p,h,ry)=>{const m=new T.Mesh(new T.PlaneGeometry(20,20),new T.MeshBasicMaterial({map:signTex(t),transparent:true,side:T.DoubleSide}));m.position.set(p.x,h,p.y);m.rotation.y=ry;g.add(m);};
  for(const a of TJ.arms){
-  if(TJ.signs[a]&&TJ.nIn(a)){const p=TJ.signSpot(a);pole(p,30);plate(TJ.signs[a],p,33,toward(a));}
+  if(TJ.signs[a]&&TJ.nIn(a)){const p=TJ.signSpot(a);pole(p,30);plate(TJ.signs[a],p,33,toward(a));if(TJ.dual[a]){const q=TJ.mirrorSpot(a);pole(q,30);plate(TJ.signs[a],q,33,toward(a));}}
   const d=TJ.armCfg(a).dir;
-  if(d!=='two'){const p=TJ.autoSpot(a);pole(p,30);plate(d==='in'?'noentry':'oneway',p,33,away(a));}
+  if(d!=='two'){const p=TJ.autoSpot(a);pole(p,30);plate(d==='in'?'noentry':'oneway',p,33,away(a));if(d==='in'){const q=TJ.autoSpot2(a);pole(q,30);plate('noentry',q,33,away(a));}}
   if(TJ.lights[a]&&TJ.nIn(a)){
    const p=TJ.lightSpot(a);pole(p,30);
    const box=new T.Mesh(new T.BoxGeometry(8,22,6),new T.MeshLambertMaterial({color:'#1b1b1b'}));box.position.set(p.x,40,p.y);box.rotation.y=toward(a);g.add(box);
