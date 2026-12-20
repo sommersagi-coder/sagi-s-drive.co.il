@@ -1372,17 +1372,28 @@ function drawRoadArrows(){
  const dr=FREE.draft&&(FREE.draft.edit||FREE.draft);
  for(const r of FREE.all()){
   const isDraft=r===dr;
-  if(r.type==='area'||(r.len<260&&!isDraft))continue;
+  if(r.type==='area'||r.len<90)continue;
   const others=FREE.roads.filter(o=>o!==r&&o.type!=='area');
-  // בכביש שמציירים/עורכים עכשיו – חצים ברורים יותר, כדי לראות את הכיוון
-  const ss=isDraft?(r.len<300?[r.len*.3]:Array.from({length:Math.floor((r.len-120)/220)+1},(_,i)=>60+i*220).filter(v=>!FREE.draft.edit||Math.abs(v-r.len/2)>50)):null; // לא מתחת לידית האמצעית
-  for(const l of roadLanes(r))for(const s of (ss||Array.from({length:Math.max(0,Math.floor((r.len-300)/440)+1)},(_,i)=>150+i*440))){
-   const q=roadAt(r,s,l.o);
-   if(others.some(o=>{const pr=roadProj(o,q);return !pr.end&&pr.d<roadHalf(o)+60;}))continue;
-   if(FREE.rbs.some(rb=>Math.hypot(q.x-rb.cx,q.y-rb.cy)<rb.R.edge+120))continue;
-   if(FREE.marks.some(m=>m.rid===r.id&&m.s!=null&&Math.abs(m.s-s)<90))continue;
-   if(FREE.bays.some(b=>b.rid===r.id&&Math.abs(b.s-s)<bayLen(b)/2+40))continue;
-   arrowGlyph(el('g',{transform:`translate(${q.x} ${q.y}) rotate(${headingOf(q.tx*l.dir,q.ty*l.dir)})`,'pointer-events':'none',opacity:isDraft?1:.85},gMarks),'S');
+  const blocked=(s,o)=>{const q=roadAt(r,s,o);
+   if(others.some(o2=>{const pr=roadProj(o2,q);return !pr.end&&pr.d<roadHalf(o2)+45;}))return true;
+   if(FREE.rbs.some(rb=>Math.hypot(q.x-rb.cx,q.y-rb.cy)<rb.R.edge+90))return true;
+   if(FREE.marks.some(m=>m.rid===r.id&&m.s!=null&&Math.abs(m.s-s)<70))return true;
+   if(FREE.bays.some(b=>b.rid===r.id&&Math.abs(b.s-s)<bayLen(b)/2+30))return true;
+   if(isDraft&&FREE.draft.edit&&Math.abs(s-r.len/2)<50)return true; // לא מתחת לידית האמצעית
+   return false;};
+  // מקומות מועדפים: ליד שני הקצוות ובאמצע, ובכביש ארוך גם בין לבין
+  let want=r.len<220?[r.len/2]:[70,r.len/2,r.len-70];
+  if(r.len>1000){const n=Math.round(r.len/450);want=Array.from({length:n+1},(_,i)=>70+i*(r.len-140)/n);}
+  if(isDraft&&r.len>=300)want=Array.from({length:Math.floor((r.len-120)/220)+1},(_,i)=>60+i*220);
+  for(const l of roadLanes(r)){
+   const placed=[];
+   for(const w of want){
+    let got=null;
+    for(const d of [0,30,-30,60,-60,90,-90,130,-130,170]){const s=w+(w<r.len/2?Math.abs(d):w>r.len/2?-Math.abs(d):d);if(s<35||s>r.len-35)continue;if(placed.some(x=>Math.abs(x-s)<110))continue;if(!blocked(s,l.o)){got=s;break;}}
+    if(got==null)continue;placed.push(got);
+    const q=roadAt(r,got,l.o);
+    arrowGlyph(el('g',{transform:`translate(${q.x} ${q.y}) rotate(${headingOf(q.tx*l.dir,q.ty*l.dir)})`,'pointer-events':'none',opacity:isDraft?1:.9},gMarks),'S');
+   }
   }
  }
 }
