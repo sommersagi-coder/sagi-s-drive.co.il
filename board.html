@@ -112,7 +112,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
   <button id="pen">✏️<span class="t"> עט</span></button>
   <div class="grp" id="penTools"></div>
   <div class="grp" id="buildTools">
-   <button data-tool="road">🛣<span class="t"> כביש</span></button><button data-tool="solid">━<span class="t"> קו רציף</span></button><button data-tool="dashed">┅<span class="t"> מקווקו</span></button><button data-tool="island">▬<span class="t"> שטח הפרדה</span></button><button data-tool="area">▭<span class="t"> משטח</span></button><button data-tool="xwalk">▦<span class="t"> מעבר חציה</span></button><button data-tool="stop">▌<span class="t"> קו עצירה</span></button><button data-tool="arrow">⬆<span class="t"> חץ</span></button><button data-tool="rb">⭕<span class="t"> כיכר</span></button>
+   <button data-tool="road">🛣<span class="t"> כביש</span></button><button data-tool="solid">━<span class="t"> קו רציף</span></button><button data-tool="dashed">┅<span class="t"> מקווקו</span></button><button data-tool="island">▬<span class="t"> שטח הפרדה</span></button><button data-tool="area">▭<span class="t"> משטח</span></button><button data-tool="xwalk">▦<span class="t"> מעבר חציה</span></button><button data-tool="stop">▌<span class="t"> קו עצירה</span></button><button data-tool="arrow">⬆<span class="t"> חץ</span></button><button data-tool="rb">⭕<span class="t"> כיכר</span></button><button data-tool="isle">🌿<span class="t"> אי תנועה</span></button>
   </div>
   <button id="danger">⚠️<span class="t"> סכנה</span></button>
   <button id="safe">✔<span class="t"> נכון</span></button>
@@ -929,7 +929,7 @@ function straighten(raw,skip,snapRoads=true){
 }
 const FREE={
  name:'free',home:{x:C-450,y:C-450,w:900},
- roads:[],draft:null,last:{n:1,type:'two'},bays:[],marks:[],blinks:[],tool:'road',rbs:[],signs:{},lights:{},ctl:{},lastRb:{n:2,big:true},rbSel:null,
+ roads:[],draft:null,last:{n:1,type:'two'},bays:[],marks:[],blinks:[],isles:[],tool:'road',rbs:[],signs:{},lights:{},ctl:{},lastRb:{n:2,big:true},rbSel:null,
  all(){return this.draft&&!this.draft.edit?[...this.roads,this.draft]:this.roads;},
  draw(){
   grass();
@@ -938,6 +938,7 @@ const FREE={
   for(const rb of this.rbs)rbDraw(rb,'side');
   for(const r of rs)el('polyline',{points:pl(r),fill:'none',stroke:'#4b5056','stroke-width':2*roadHalf(r),'stroke-linejoin':'round','stroke-linecap':'butt'},gScene);
   for(const rb of this.rbs)rbDraw(rb,'asph');
+  drawIsles();
   for(const r of rs){
    // קווים לא נכנסים לתוך כביש אחר (בצומת)
    const others=rs.filter(o=>o!==r&&o.type!=='area'),inside=q=>this.rbs.some(rb=>Math.hypot(q.x-rb.cx,q.y-rb.cy)<rb.R.edge+40)||others.some(o=>{const pr=roadProj(o,q);return !pr.end&&pr.d<roadHalf(o)+4;});
@@ -950,7 +951,7 @@ const FREE={
   }
   for(const rb of this.rbs)rbDraw(rb,'top');
  },
- drawMarks(){gMarks.innerHTML='';this.drawCtl();this.drawRbArrows();drawBlinks();this.marks=this.marks.filter(m=>!m.rid||this.roads.some(r=>r.id===m.rid));for(const m of this.marks)drawFreeMark(gMarks,m);this.bays=this.bays.filter(b=>this.roads.some(r=>r.id===b.rid));for(const b of this.bays)drawBay(gMarks,b,false);},
+ drawMarks(){gMarks.innerHTML='';this.drawCtl();this.drawRbArrows();drawRoadArrows();drawBlinks();this.marks=this.marks.filter(m=>!m.rid||this.roads.some(r=>r.id===m.rid));for(const m of this.marks)drawFreeMark(gMarks,m);this.bays=this.bays.filter(b=>this.roads.some(r=>r.id===b.rid));for(const b of this.bays)drawBay(gMarks,b,false);},
  // חצים בכניסות וביציאות של כיכר גמישה
  drawRbArrows(){
   for(const rb of this.rbs)for(const a of rb.arms){
@@ -1107,7 +1108,7 @@ const FREE={
  },
  stopAt(Y,k,dY){const sg=Y.path.seg;if(k==='merge')return Y._L[sg.merge]-4;if(sg.ctl&&sg.ringStart==null)return Y._L[sg.give];if(sg.ringStart!=null&&k===0)return Y._L[sg.give];if(sg.ringStart!=null&&k===1)return Y._L[sg.lcStart]-5;return dY-45;},
  mustStop(c){const k=c.path.seg.ctl;return !!k&&!this.lightOn(k)&&this.signs[k]==='stop';},
- init(){this.blinks=[];this.rbs=[];this.signs={};this.lights={};this.ctl={};$('rbPanel').classList.remove('open');this.roads=[prepRoad({id:++uid,pts:straighten([{x:C-1300,y:C},{x:C+1300,y:C}],null),n:1,type:'two'})];redrawFree();this.drawMarks();}
+ init(){this.blinks=[];this.isles=[];this.rbs=[];this.signs={};this.lights={};this.ctl={};$('rbPanel').classList.remove('open');this.roads=[prepRoad({id:++uid,pts:straighten([{x:C-1300,y:C},{x:C+1300,y:C}],null),n:1,type:'two'})];redrawFree();this.drawMarks();}
 };
 /* ---------- כיכר גמישה בכביש החופשי ---------- */
 // מחבר את הכבישים לכיכר: כביש שעובר דרכה מתפצל, וקצה שנכנס אליה מתיישר לכיוון המרכז
@@ -1200,6 +1201,106 @@ function arrowTap(p){
 }
 function arrowPos(m){const r=FREE.roads.find(x=>x.id===m.rid);return r?roadAt(r,m.s,m.o):{x:-1e5,y:-1e5};}
 
+/* ---------- אי תנועה שממלא לבד את השטח שבין הכבישים ---------- */
+const ISLE_G=8,ISLE_R=640;
+function isleCompute(seed,style){
+ const G=ISLE_G,N=Math.round(ISLE_R*2/G),x0=seed.x-ISLE_R,y0=seed.y-ISLE_R,blk=new Uint8Array(N*N),lab=new Int16Array(N*N).fill(-1);let cur=0;
+ const stamp=(cx,cy,r)=>{const i0=Math.max(0,Math.floor((cx-r-x0)/G)),i1=Math.min(N-1,Math.ceil((cx+r-x0)/G)),j0=Math.max(0,Math.floor((cy-r-y0)/G)),j1=Math.min(N-1,Math.ceil((cy+r-y0)/G));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const px=x0+(i+.5)*G,py=y0+(j+.5)*G;if((px-cx)**2+(py-cy)**2<=r*r){blk[j*N+i]=1;lab[j*N+i]=cur;}}};
+ // הכבישים (האספלט) חוסמים את המילוי
+ const obId=new Map();for(const r of FREE.roads)obId.set(r.id,obId.size);
+ for(const r of FREE.roads){cur=obId.get(r.id);const h=roadHalf(r)+2;for(let s=0;s<=r.len;s+=4){const q=roadAt(r,s,0);if(Math.abs(q.x-seed.x)<ISLE_R+h&&Math.abs(q.y-seed.y)<ISLE_R+h)stamp(q.x,q.y,h);}}
+ for(const rb of FREE.rbs){cur=obId.size+FREE.rbs.indexOf(rb);stamp(rb.cx,rb.cy,rb.R.edge+2);}
+ for(const b of FREE.bays){const f=bayFrame(b);if(!f)continue;cur=obId.get(b.rid)??0;const L=bayLen(b),D=isLaneBay(b)?LWT:BAY_D;for(let t=-L/2;t<=L/2;t+=6){const q=f.pt(b.s+t,D/2);stamp(q.x,q.y,D/2+3);}}
+ const si=Math.floor((seed.x-x0)/G),sj=Math.floor((seed.y-y0)/G);
+ if(blk[sj*N+si])return {err:'road'};
+ const flood=ok=>{const inn=new Uint8Array(N*N),Q=[sj*N+si];inn[sj*N+si]=1;
+  while(Q.length){const k=Q.pop(),i=k%N,j=(k/N)|0;if(i===0||j===0||i===N-1||j===N-1)return null;
+   for(const n of [k-1,k+1,k-N,k+N])if(!blk[n]&&!inn[n]&&ok(n)){inn[n]=1;Q.push(n);}}return inn;};
+ let inn=flood(()=>true);
+ if(!inn){
+  // שטח פתוח (כמו המשולש שבין כביש מתמזג לכביש הראשי): ממלאים רק את החלק הצר שבין שני כבישים שונים
+  const nOb=obId.size+FREE.rbs.length,dists=[];
+  for(let o=0;o<nOb;o++){const d=new Int16Array(N*N).fill(9999),Q=[];for(let k=0;k<N*N;k++)if(lab[k]===o){d[k]=0;Q.push(k);}
+   if(!Q.length)continue;for(let h=0;h<Q.length;h++){const k=Q[h],v=d[k]+1;if(v>30)continue;for(const n of [k-1,k+1,k-N,k+N])if(n>=0&&n<N*N&&d[n]>v){d[n]=v;Q.push(n);}}dists.push(d);}
+  const narrow=k=>{let a=9999,b=9999;for(const d of dists){const v=d[k];if(v<a){b=a;a=v;}else if(v<b)b=v;}return (a+b)*G<=190;};
+  if(!narrow(sj*N+si))return {err:'open'};
+  inn=flood(narrow);if(!inn)return {err:'open'};
+ }
+ // קו המתאר: צלעות של תאים שגובלים בשטח שאינו האי, מחוברות ללולאות
+ const key=(i,j)=>i+','+j,nx=new Map();
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){if(!inn[j*N+i])continue;
+  if(!inn[(j-1)*N+i])nx.set(key(i,j),key(i+1,j));
+  if(!inn[j*N+i+1])nx.set(key(i+1,j),key(i+1,j+1));
+  if(!inn[(j+1)*N+i])nx.set(key(i+1,j+1),key(i,j+1));
+  if(!inn[j*N+i-1])nx.set(key(i,j+1),key(i,j));}
+ let best=[];const seen=new Set();
+ for(const st of nx.keys()){if(seen.has(st))continue;const loop=[];let k=st;while(k&&!seen.has(k)){seen.add(k);loop.push(k);k=nx.get(k);}if(loop.length>best.length)best=loop;}
+ let P=best.map(k=>{const [i,j]=k.split(',').map(Number);return {x:x0+i*G,y:y0+j*G};});
+ // נקודות שליד כביש נצמדות בדיוק לשפת הכביש (בלי מדרגות)
+ const edgeOff=style==='painted'?0:SW;
+ P=P.map(p=>{let best=null;for(const r of FREE.roads){const pr=roadProj(r,p);if(pr.end)continue;const h=roadHalf(r);if(pr.d<h+SW+G*2&&(!best||pr.d-h<best.g))best={r,pr,g:pr.d-h};}
+  if(!best)return p;const h=roadHalf(best.r),q=roadAt(best.r,best.pr.s,(best.pr.o>=0?1:-1)*(h+edgeOff));return {x:q.x,y:q.y};});
+ for(let it=0;it<2;it++){const R=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];R.push({x:a.x*.75+b.x*.25,y:a.y*.75+b.y*.25},{x:a.x*.25+b.x*.75,y:a.y*.25+b.y*.75});}P=R;}
+ // שיחים: נקודות עמוקות בתוך האי
+ const dd=new Int16Array(N*N).fill(-1),D=[];for(let k=0;k<N*N;k++)if(!inn[k]){dd[k]=0;D.push(k);}
+ for(let h=0;h<D.length;h++){const k=D[h];for(const n of [k-1,k+1,k-N,k+N])if(n>=0&&n<N*N&&dd[n]<0){dd[n]=dd[k]+1;D.push(n);}}
+ const deep=[];for(let k=0;k<N*N;k++)if(dd[k]>=4)deep.push({x:x0+(k%N+.5)*G,y:y0+(((k/N)|0)+.5)*G,d:dd[k]});
+ let rs=Math.round(seed.x*7+seed.y*13)%2147483647||1;const rnd=()=>{rs=(rs*16807)%2147483647;return rs/2147483647;};
+ const bushes=[];const want=Math.min(14,Math.round(deep.length/90));
+ for(let t=0;t<want*6&&bushes.length<want;t++){const p=deep[Math.floor(rnd()*deep.length)];if(!p)break;const r=Math.min(26,8+p.d*2.2)*(.6+rnd()*.4);
+  if(bushes.every(b=>Math.hypot(b.x-p.x,b.y-p.y)>b.r+r+6))bushes.push({x:p.x,y:p.y,r});}
+ return {pts:P,bushes};
+}
+function drawIsles(){
+ for(const is of FREE.isles){
+  const g0=isleCompute(is.seed,is.style);is.geo=g0.pts?g0:null;if(!is.geo)continue;
+  const P=is.geo.pts.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' '),id='isc'+is.id;
+  const g=el('g',{class:'isle','data-id':is.id},gScene),cp=el('clipPath',{id},g);el('polygon',{points:P},cp);
+  if(is.style==='painted'){
+   el('polygon',{points:P,fill:'#4b5056'},g);
+   const xs=is.geo.pts.map(p=>p.x),ys=is.geo.pts.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),sg=el('g',{'clip-path':`url(#${id})`},g);
+   for(let k=x0-(y1-y0);k<x1;k+=28)el('line',{x1:k,y1:y1,x2:k+(y1-y0),y2:y0,stroke:'#fff','stroke-width':6},sg);
+   el('polygon',{points:P,fill:'none',stroke:'#fff','stroke-width':6,'stroke-linejoin':'round'},g);
+  }else{
+   el('polygon',{points:P,fill:'#6aa84a'},g);
+   el('polygon',{points:P,fill:'none',stroke:'#cfcabd','stroke-width':20,'clip-path':`url(#${id})`},g);
+   for(const b of is.geo.bushes){el('circle',{cx:b.x,cy:b.y,r:b.r,fill:'#3f7f2c'},g);el('circle',{cx:b.x-b.r*.3,cy:b.y-b.r*.3,r:b.r*.45,fill:'#5a9e3e'},g);}
+   el('polygon',{points:P,fill:'none',stroke:'#fff','stroke-width':3,'stroke-linejoin':'round'},g);
+  }
+ }
+}
+function isleAt(p){return FREE.isles.find(is=>is.geo&&pointInPoly(p,is.geo.pts));}
+function pointInPoly(p,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i].y>p.y)!==(P[j].y>p.y)&&p.x<(P[j].x-P[i].x)*(p.y-P[i].y)/(P[j].y-P[i].y)+P[i].x)c=!c;return c;}
+function isleTap(p){
+ const ex=isleAt(p);
+ if(ex){
+  if(ex.style==='raised'){ex.style='painted';setHint('שטח הפרדה צבוע · לחיצה נוספת מסירה אותו');}
+  else{FREE.isles=FREE.isles.filter(x=>x!==ex);setHint('האי הוסר');}
+  redrawFree();FREE.drawMarks();return;
+ }
+ const is={id:++uid,seed:{x:p.x,y:p.y},style:'raised'},g=isleCompute(is.seed,is.style);
+ if(g.err==='road'){setHint('לחץ על השטח שבין הכבישים, לא על הכביש עצמו');return;}
+ if(g.err==='open'){setHint('השטח לא סגור – צייר כביש שסוגר אותו, או לחץ בשטח קטן יותר');return;}
+ FREE.isles.push(is);redrawFree();FREE.drawMarks();
+ setHint('אי תנועה מוגבה נוסף · לחיצה עליו מחליפה לשטח הפרדה צבוע, ולחיצה נוספת מסירה');
+}
+// חצים אוטומטיים בנתיבים של כבישים בכביש החופשי
+function drawRoadArrows(){
+ for(const r of FREE.roads){
+  if(r.type==='area'||r.len<260)continue;
+  const others=FREE.roads.filter(o=>o!==r&&o.type!=='area');
+  for(const l of roadLanes(r))for(let s=150;s<=r.len-150;s+=440){
+   const q=roadAt(r,s,l.o);
+   if(others.some(o=>{const pr=roadProj(o,q);return !pr.end&&pr.d<roadHalf(o)+60;}))continue;
+   if(FREE.rbs.some(rb=>Math.hypot(q.x-rb.cx,q.y-rb.cy)<rb.R.edge+120))continue;
+   if(FREE.marks.some(m=>m.rid===r.id&&m.s!=null&&Math.abs(m.s-s)<90))continue;
+   if(FREE.bays.some(b=>b.rid===r.id&&Math.abs(b.s-s)<bayLen(b)/2+40))continue;
+   arrowGlyph(el('g',{transform:`translate(${q.x} ${q.y}) rotate(${headingOf(q.tx*l.dir,q.ty*l.dir)})`,'pointer-events':'none',opacity:.85},gMarks),'S');
+  }
+ }
+}
+
 function redrawFree(){gScene.innerHTML='';FREE.draw();}
 function polyDist(P,p){let d=1e9;for(let i=0;i<P.length-1;i++)d=Math.min(d,segPtDist(p,P[i],P[i+1]));return d;}
 // קו שצויר ליד קו האמצע של כביש נצמד אליו
@@ -1249,7 +1350,7 @@ function markAt(p){
  }
  return null;
 }
-const TOOL_NAME={arrow:'חץ',rb:'כיכר',road:'כביש',solid:'קו רציף',dashed:'קו מקווקו',island:'שטח הפרדה',area:'משטח',xwalk:'מעבר חציה',stop:'קו עצירה'};
+const TOOL_NAME={isle:'אי תנועה',arrow:'חץ',rb:'כיכר',road:'כביש',solid:'קו רציף',dashed:'קו מקווקו',island:'שטח הפרדה',area:'משטח',xwalk:'מעבר חציה',stop:'קו עצירה'};
 function setTool(t){FREE.tool=t;$('buildTools').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));setHint('🖌 '+TOOL_NAME[t]+': צייר באצבע · לחיצה על משהו שציירת מוחקת אותו');}
 $('buildTools').querySelectorAll('button').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 // סימון חדש מתוך ציור
@@ -1421,7 +1522,7 @@ function segX(p1,p2,q1,q2){const d=(p2.x-p1.x)*(q2.y-q1.y)-(p2.y-p1.y)*(q2.x-q1.
  return t>=0&&t<=1&&u>=0&&u<=1?{x:p1.x+t*(p2.x-p1.x),y:p1.y+t*(p2.y-p1.y)}:null;}
 // כל הקווים שאסור לחצות בסצנה הנוכחית
 function solidLines(){
- if(scene===FREE)return FREE.marks.filter(m=>m.type==='solid'||m.type==='island').map(m=>m.pts);
+ if(scene===FREE)return [...FREE.marks.filter(m=>m.type==='solid'||m.type==='island').map(m=>m.pts),...FREE.isles.filter(is=>is.geo).map(is=>[...is.geo.pts,is.geo.pts[0]])];
  if(scene===TJ){
   const out=[],G=TJ.geo(),md=TJ.median();
   if(md==='line'||md==='island')(TJ.gapOpen()?[[-2400,G.xL],[G.xR,3600]]:[[-2400,3600]]).forEach(([a,b])=>out.push([{x:a,y:C},{x:b,y:C}]));
@@ -2217,6 +2318,7 @@ function endRStroke(p,ev){
   c.manual=smoothRoute(c,S.pts);c.exit=null;c.path=manualPath(c);routeCar=null;setMode('move');selected=c.id;renderAll();
   setHint('המסלול נשמר · ⚠️ / ✔ מריצים אותו · גרירת הרכב מבטלת אותו');return;
  }
+ if(FREE.tool==='isle'){isleTap(len<25?p:S.pts[0]);return;}
  if(FREE.tool==='arrow'){arrowTap(len<25?p:S.pts[0]);return;}
  if(FREE.tool==='rb'){placeRb(len<25?[p]:S.pts);return;}
  if(len<25){
@@ -2357,7 +2459,7 @@ let clearArmed=false;
 $('clear').onclick=e=>{
  anim=null;gBoom.innerHTML='';cars.forEach(c=>c.el.remove());cars=[];strokes.forEach(s=>s.el.remove());strokes=[];selected=null;
  if(scene.bays){scene.bays=[];if(scene===TJ){gScene.innerHTML='';scene.draw();}}
- if(scene===FREE)FREE.marks=[];
+ if(scene===FREE){FREE.marks=[];FREE.isles=[];}
  if(scene.blinks)scene.blinks=[];
  if(scene===TJ){TJ.peds=[];TJ.slips=[];gScene.innerHTML='';TJ.draw();for(const k in TJ.cross){TJ.cross[k]=null;TJ.stopLines[k]=null;}}
  if(scene.signs){for(const k in scene.signs)scene.signs[k]=null;if(scene.lights)for(const k in scene.lights)scene.lights[k]=null;scene.drawMarks();}
@@ -2377,7 +2479,7 @@ function snapshot(){
  if(scene===ROUND)d.data={marked};
  else if(scene===TJ){const {signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks}=TJ;d.data=clone({signs,cross,stopLines,lights,cfg,bays,peds,arrows,slips,blinks});}
  else if(scene===FREE)d.data=clone({roads:FREE.roads.map(r=>({id:r.id,pts:r.pts.map(rp),n:r.n,type:r.type,mergeBay:r.mergeBay})),bays:FREE.bays,marks:FREE.marks,
-  rbs:FREE.rbs.map(rb=>({cx:rb.cx,cy:rb.cy,n:rb.n,big:rb.big})),signs:FREE.signs,lights:FREE.lights,ctl:FREE.ctl,last:FREE.last,lastRb:FREE.lastRb,blinks:FREE.blinks});
+  rbs:FREE.rbs.map(rb=>({cx:rb.cx,cy:rb.cy,n:rb.n,big:rb.big})),signs:FREE.signs,lights:FREE.lights,ctl:FREE.ctl,last:FREE.last,lastRb:FREE.lastRb,blinks:FREE.blinks,isles:FREE.isles.map(is=>({id:is.id,seed:is.seed,style:is.style}))});
  return d;
 }
 function restore(d){
@@ -2391,7 +2493,7 @@ function restore(d){
  if(scene===TJ)Object.assign(TJ,clone(D));
  if(scene===FREE){
   FREE.roads=(D.roads||[]).map(r=>prepRoad({id:r.id,pts:r.pts,n:r.n,type:r.type,mergeBay:r.mergeBay}));
-  FREE.bays=D.bays||[];FREE.marks=D.marks||[];FREE.signs=D.signs||{};FREE.lights=D.lights||{};FREE.ctl=D.ctl||{};FREE.blinks=D.blinks||[];
+  FREE.bays=D.bays||[];FREE.marks=D.marks||[];FREE.signs=D.signs||{};FREE.lights=D.lights||{};FREE.ctl=D.ctl||{};FREE.blinks=D.blinks||[];FREE.isles=D.isles||[];
   if(D.last)FREE.last=D.last;if(D.lastRb)FREE.lastRb=D.lastRb;
   FREE.rbs=(D.rbs||[]).map(r=>rbNew(r.cx,r.cy,r.n,r.big));rbRefresh();
  }
