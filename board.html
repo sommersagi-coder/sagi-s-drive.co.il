@@ -158,6 +158,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
    <div class="rpHead"><b id="dpTitle">כביש חדש</b></div>
    <div class="rpRow"><span>נתיבים לכל כיוון</span><button data-dn="1">1</button><button data-dn="2">2</button></div>
    <div class="rpRow"><button data-dt="two">⇄ דו סטרי</button><button data-dt="one">➡ חד סטרי</button><button data-dt="area">▭ משטח (מפרץ / חניה)</button></div>
+   <div class="rpRow" id="dpShape"><span>צורה</span><button data-ds="straight">📏 ישר</button><button data-ds="curve">〰 מעוקל כמו שציירתי</button></div>
    <div class="rpRow"><button id="dpRev">⇆ הפוך כיוון</button><button id="dpMerge">⤴ חיבור כהתמזגות</button></div>
    <div class="rpRow"><button id="dpOk" class="on">✓ אישור</button><button id="dpCancel">✗ ביטול</button></div>
   </div>
@@ -874,12 +875,31 @@ function roadProj(r,p){
  }
  return best;
 }
+// כביש מעוקל: שומרים על הצורה שציירת, רק מחליקים את הרעד של היד
+function smoothRoad(raw,skip,snapRoads=true){
+ let P=[raw[0]];for(const p of raw)if(dist(p,P[P.length-1])>=10)P.push(p);
+ if(P.length<2)return null;
+ for(let k=0;k<4;k++){const Q=[P[0]];for(let i=1;i<P.length-1;i++)Q.push({x:(P[i-1].x+2*P[i].x+P[i+1].x)/4,y:(P[i-1].y+2*P[i].y+P[i+1].y)/4});Q.push(P[P.length-1]);P=Q;}
+ if(snapRoads)for(const k of [0,P.length-1]){const e=P[k];let best=null;
+  for(const r of FREE.roads){if(r===skip||r.type==='area')continue;const pr=roadProj(r,e);if(pr.d<roadHalf(r)+SW+70&&(!best||pr.d<best.d))best=pr;}
+  if(best){e.x=best.q.x;e.y=best.q.y;}}
+ const Rr=[P[0]];
+ for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],n=Math.max(1,Math.ceil(dist(a,b)/6));for(let k=1;k<=n;k++)Rr.push({x:a.x+(b.x-a.x)*k/n,y:a.y+(b.y-a.y)*k/n});}
+ return Rr.length>1?Rr:null;
+}
+function shapeRoad(raw,shape){return shape==='curve'?smoothRoad(raw,null):straighten(raw,null);}
 function straighten(raw,skip,snapRoads=true){
  let pts=[raw[0]];for(const p of raw)if(dist(p,pts[pts.length-1])>=8)pts.push(p);
  if(pts.length<2)return null;
  const rdp=(P,eps)=>{if(P.length<3)return P;let dm=0,ix=0;for(let i=1;i<P.length-1;i++){const d=segPtDist(P[i],P[0],P[P.length-1]);if(d>dm){dm=d;ix=i;}}
   if(dm>eps){const l=rdp(P.slice(0,ix+1),eps),r=rdp(P.slice(ix),eps);return l.slice(0,-1).concat(r);}return [P[0],P[P.length-1]];};
- const V=rdp(pts,18);
+ let V=rdp(pts,18);
+ // קו שכמעט ישר (רק רעד או קשת קלה של היד) הופך לקו ישר אחד
+ {const A=pts[0],B=pts[pts.length-1],L=dist(A,B);let dm=0;for(const p of pts)dm=Math.max(dm,segPtDist(p,A,B));if(L>60&&dm<Math.max(25,L*.12))V=[A,B];}
+ // מקטעים רצופים כמעט באותו כיוון מתאחדים, כדי שלא יישארו פינות קטנות
+ for(let changed=true;changed&&V.length>2;){changed=false;
+  for(let i=1;i<V.length-1;i++){const a1=Math.atan2(V[i].y-V[i-1].y,V[i].x-V[i-1].x),a2=Math.atan2(V[i+1].y-V[i].y,V[i+1].x-V[i].x);let d=Math.abs(a2-a1);if(d>Math.PI)d=2*Math.PI-d;
+   if(d<rad(18)||dist(V[i],V[i-1])<35||dist(V[i],V[i+1])<35){V.splice(i,1);changed=true;break;}}}
  // יישור לכיוונים של 0°/45°/90° כשקרוב אליהם
  const W=[{...V[0]}];
  for(let i=1;i<V.length;i++){const p=W[i-1],q=V[i],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy),ang=Math.atan2(dy,dx),sn=Math.round(ang/(Math.PI/4))*(Math.PI/4);
@@ -1256,6 +1276,7 @@ function openDraw(d){
  $('drawPanel').querySelectorAll('[data-dn]').forEach(b=>b.classList.toggle('on',+b.dataset.dn===r.n));
  $('drawPanel').querySelectorAll('[data-dt]').forEach(b=>b.classList.toggle('on',b.dataset.dt===r.type));
  $('dpRev').style.display=r.type==='one'?'':'none';
+ $('dpShape').style.display=d.edit||!d.raw?'none':'';$('dpShape').querySelectorAll('[data-ds]').forEach(b=>b.classList.toggle('on',b.dataset.ds===d.shape));
  $('dpMerge').style.display=d.edit||r.type==='area'?'none':'';$('dpMerge').classList.toggle('on',!!d.merge);
  $('drawPanel').classList.add('open');redrawFree();
 }
@@ -1263,7 +1284,8 @@ function closeDraw(){FREE.draft=null;$('drawPanel').classList.remove('open');rbR
  for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();}
 $('drawPanel').querySelectorAll('[data-dn]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.n=+b.dataset.dn;FREE.last.n=r.n;openDraw(d);});
 $('drawPanel').querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.type=b.dataset.dt;FREE.last.type=r.type;openDraw(d);});
-$('dpRev').onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.pts.reverse();prepRoad(r);openDraw(d);};
+$('dpShape').querySelectorAll('[data-ds]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d||d.edit||!d.raw)return;const P=shapeRoad(d.raw,b.dataset.ds);if(!P)return;const rev=d.rev;d.pts=P;if(rev)d.pts.reverse();d.shape=b.dataset.ds;FREE.last.shape=d.shape;prepRoad(d);openDraw(d);});
+$('dpRev').onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.pts.reverse();if(!d.edit)d.rev=!d.rev;prepRoad(r);openDraw(d);};
 $('dpMerge').onclick=()=>{const d=FREE.draft;if(!d||d.edit)return;d.merge=!d.merge;if(d.merge&&d.type==='two'){d.type='one';}openDraw(d);
  if(d.merge)setHint('הכביש יתמזג בסופו עם הכביש שהוא מגיע אליו · הכיוון: מתחילת הציור לסופו (⇆ הופך)');};
 $('dpOk').onclick=()=>{const d=FREE.draft;if(!d)return;
@@ -2202,8 +2224,8 @@ function endRStroke(p,ev){
   const h=FREE.roadAtPoint(p);if(h)openDraw({edit:h.r});return;
  }
  if(FREE.tool!=='road'&&FREE.tool!=='area'){makeMark(FREE.tool,S.pts);return;}
- const R=straighten(S.pts,null);if(!R){setHint('נסה לצייר קו ארוך יותר');return;}
- openDraw(prepRoad({id:++uid,pts:R,n:FREE.last.n,type:FREE.tool==='area'?'area':(FREE.last.type==='area'?'two':FREE.last.type)}));
+ const shape=FREE.last.shape||'straight',R=shapeRoad(S.pts,shape);if(!R){setHint('נסה לצייר קו ארוך יותר');return;}
+ openDraw(prepRoad({id:++uid,pts:R,raw:S.pts,shape,n:FREE.last.n,type:FREE.tool==='area'?'area':(FREE.last.type==='area'?'two':FREE.last.type)}));
  setHint('בחר סוג כביש ולחץ ✓ אישור');
 }
 function overTray(e){const r=tray.getBoundingClientRect();return e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;}
