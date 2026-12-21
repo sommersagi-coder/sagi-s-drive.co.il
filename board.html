@@ -193,7 +193,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
    <div class="rpRow"><span>נתיבים לכל כיוון</span><button data-dn="1">1</button><button data-dn="2">2</button></div>
    <div class="rpRow"><button data-dt="two">⇄ דו סטרי</button><button data-dt="one">➡ חד סטרי</button><button data-dt="area">▭ משטח (מפרץ / חניה)</button></div>
    <div class="rpRow" id="dpShape"><span>צורה</span><button data-ds="straight">📏 ישר</button><button data-ds="curve">〰 מעוקל כמו שציירתי</button></div>
-   <div class="rpRow"><button id="dpRev">⇆ הפוך כיוון</button><button id="dpMerge">⤴ חיבור כהתמזגות</button></div>
+   <div class="rpRow"><button id="dpRev">⇆ הפוך כיוון</button><button id="dpMerge">⤴ חיבור כהתמזגות</button><button id="dpSplit">✂ חלק בצמתים</button></div>
    <div class="rpRow"><button id="dpOk" class="on">✓ אישור</button><button id="dpCancel">✗ ביטול</button></div>
   </div>
   <div id="roadPanel">
@@ -1021,11 +1021,11 @@ const FREE={
   for(const rb of this.rbs)rbDraw(rb,'side');
   const corners=freeCorners(),Pp=a=>a.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ');this._corners=corners;
   // חיבור קצה לקצה: טלאי קטן שמכסה את התפר בין שני הכבישים
-  const joins=[];{const rr=rs.filter(r=>r.type!=='area');for(let i=0;i<rr.length;i++)for(const E of roadEnds(rr[i]))for(let j=i+1;j<rr.length;j++)for(const F of roadEnds(rr[j]))if(dist(E.p,F.p)<4){const hi=roadHalf(rr[i]),hj=roadHalf(rr[j]),nar=hi<hj?E:F;joins.push({p:E.p,u:E.out,h:Math.max(hi,hj),hn:Math.min(hi,hj),un:nar.out,ln:nar.r.len});}}
+  const joins=[];{const rr=rs.filter(r=>r.type!=='area');for(let i=0;i<rr.length;i++)for(const E of roadEnds(rr[i]))for(let j=i+1;j<rr.length;j++)for(const F of roadEnds(rr[j]))if(dist(E.p,F.p)<4){const hi=roadHalf(rr[i]),hj=roadHalf(rr[j]),nar=hi<hj?E:F,straight=E.out.x*F.out.x+E.out.y*F.out.y<-0.9;joins.push({p:E.p,u:E.out,h:Math.max(hi,hj),hn:straight?Math.min(hi,hj):Math.max(hi,hj),un:nar.out,ln:nar.r.len});}}
   const patch=(J,w,fill)=>{const n={x:-J.u.y,y:J.u.x},a=[[-5,-w],[5,-w],[5,w],[-5,w]].map(([t,o])=>({x:J.p.x+J.u.x*t+n.x*o,y:J.p.y+J.u.y*t+n.y*o}));el('polygon',{points:Pp(a),fill},gScene);};
   // כביש צר שמתחבר לכביש רחב יותר (למשל חד סטרי לדו סטרי): מעבר משופע במקום מדרגה
-  const taper=(J,ext,fill)=>{if(J.h-J.hn<2)return;const u=J.un,n={x:-u.y,y:u.x},L=Math.min(Math.max(90,(J.h-J.hn)*4),J.ln*.45);
-   const a=[[0,J.h+ext],[-L,J.hn+ext],[-L,-J.hn-ext],[0,-J.h-ext]].map(([s,o])=>({x:J.p.x+u.x*s+n.x*o,y:J.p.y+u.y*s+n.y*o}));el('polygon',{points:Pp(a),fill},gScene);};
+  const taper=(J,ext,fill)=>{if(J.h-J.hn<2)return;const u=J.un,n={x:-u.y,y:u.x},k=0,L=Math.min(Math.max(90,(J.h-J.hn)*4),J.ln*.45-k);
+   const a=[[0,J.h+ext],[-k,J.h+ext],[-k-L,J.hn+ext],[-k-L,-J.hn-ext],[-k,-J.h-ext],[0,-J.h-ext]].map(([s,o])=>({x:J.p.x+u.x*s+n.x*o,y:J.p.y+u.y*s+n.y*o}));el('polygon',{points:Pp(a),fill},gScene);};
   for(const J of joins){patch(J,J.h+SW,'#cfcabd');taper(J,SW,'#cfcabd');}
   for(const c of corners){const k=SW/c.R,T1s={x:c.T1.x+(c.ctr.x-c.T1.x)*k,y:c.T1.y+(c.ctr.y-c.T1.y)*k},T2s={x:c.T2.x+(c.ctr.x-c.T2.x)*k,y:c.T2.y+(c.ctr.y-c.T2.y)*k};
    el('polygon',{points:Pp([...arcPts(c.ctr,c.T1,c.T2),...arcPts(c.ctr,T2s,T1s)]),fill:'#cfcabd'},gScene);}
@@ -1565,6 +1565,7 @@ function openDraw(d){
  $('dpRev').style.display=r.type==='one'?'':'none';
  $('dpShape').style.display=d.edit||!d.raw?'none':'';$('dpShape').querySelectorAll('[data-ds]').forEach(b=>b.classList.toggle('on',b.dataset.ds===d.shape));
  $('dpMerge').style.display=d.edit||r.type==='area'?'none':'';$('dpMerge').classList.toggle('on',!!d.merge);
+ $('dpSplit').style.display=d.edit&&splitPoints(d.edit).length?'':'none';
  $('drawPanel').classList.add('open');redrawFree();FREE.drawMarks();
 }
 function roadHandleMove(D,p){
@@ -1583,11 +1584,33 @@ function roadHandleMove(D,p){
   roadHandleMove({r:nb.r,h:nb.end,orig:nb.orig,L:nb.L,len:nb.len,start:{x:0,y:0},nbs:[]},tgt);}
  prepRoad(r);redrawFree();FREE.drawMarks();
 }
+// נקודות על הכביש שבהן מסתיים כביש אחר (צומת T) – שם אפשר לחלק את הכביש לקטעים
+function splitPoints(r){
+ const out=[];if(!r||r.type==='area')return out;
+ for(const B of FREE.roads){if(B===r||B.type==='area')continue;
+  for(const E of roadEnds(B)){const pr=roadProj(r,E.p);if(pr.end||pr.d>roadHalf(r)+SW+30)continue;if(pr.s<60||pr.s>r.len-60)continue;if(!out.some(s=>Math.abs(s-pr.s)<40))out.push(pr.s);}}
+ return out.sort((a,b)=>b-a);
+}
+function splitRoad(r){
+ const cuts=splitPoints(r);if(!cuts.length)return 0;
+ for(const s of cuts){ // מהסוף להתחלה – כך המרחקים בחלק הראשון לא משתנים
+  let i=0;while(i<r.L.length-1&&r.L[i+1]<s)i++;
+  const q=roadAt(r,s,0),pt={x:q.x,y:q.y};
+  const A=[...r.pts.slice(0,i+1),pt],B=[pt,...r.pts.slice(i+1)].filter((p,k,a)=>k===0||dist(p,a[k-1])>0.5);
+  r.pts=A;prepRoad(r);
+  const nr=prepRoad({id:++uid,pts:B,n:r.n,type:r.type});FREE.roads.push(nr);
+  if(r.mergeBay){nr.mergeBay=r.mergeBay;delete r.mergeBay;}
+  for(const m of [...FREE.marks,...FREE.bays,...Object.values(FREE.ctl)])if(m.rid===r.id&&m.s!=null&&m.s>s){m.rid=nr.id;m.s-=s;}
+ }
+ return cuts.length+1;
+}
 function closeDraw(){FREE.draft=null;$('drawPanel').classList.remove('open');rbRefresh();redrawFree();FREE.drawMarks();
  for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();}
 $('drawPanel').querySelectorAll('[data-dn]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.n=+b.dataset.dn;FREE.last.n=r.n;openDraw(d);});
 $('drawPanel').querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.type=b.dataset.dt;FREE.last.type=r.type;openDraw(d);});
 $('dpShape').querySelectorAll('[data-ds]').forEach(b=>b.onclick=()=>{const d=FREE.draft;if(!d||d.edit||!d.raw)return;const P=shapeRoad(d.raw,b.dataset.ds);if(!P)return;const rev=d.rev;d.pts=P;if(rev)d.pts.reverse();d.shape=b.dataset.ds;FREE.last.shape=d.shape;prepRoad(d);openDraw(d);});
+$('dpSplit').onclick=()=>{const d=FREE.draft;if(!d||!d.edit)return;const k=splitRoad(d.edit);closeDraw();
+ setHint(k?`הכביש חולק ל-${k} קטעים · לחץ על קטע כדי לשנות את הכיוון או את מספר הנתיבים שלו`:'אין צמתים על הכביש הזה');};
 $('dpRev').onclick=()=>{const d=FREE.draft;if(!d)return;const r=d.edit||d;r.pts.reverse();if(!d.edit)d.rev=!d.rev;prepRoad(r);openDraw(d);};
 $('dpMerge').onclick=()=>{const d=FREE.draft;if(!d||d.edit)return;d.merge=!d.merge;if(d.merge&&d.type==='two'){d.type='one';}openDraw(d);
  if(d.merge)setHint('הכביש יתמזג בסופו עם הכביש שהוא מגיע אליו · הכיוון: מתחילת הציור לסופו (⇆ הופך)');};
