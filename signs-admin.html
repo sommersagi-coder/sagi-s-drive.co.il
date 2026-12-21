@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ניהול קישורי תמרורים</title>
+<link rel="icon" href="logo.png">
+<style>
+:root{--or:#ff6b00;--asph:#2a2c31;--bg:#f2f3f5;--card:#fff;--ink:#18191c;--soft:#5d6068;--line:#e2e3e7;--ok:#2e7d32;--bad:#d32f2f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Rubik,Heebo,system-ui,-apple-system,Arial,sans-serif}
+header{background:var(--asph);color:#fff;padding:12px 16px;font-weight:700;font-size:18px}
+main{max-width:720px;margin:0 auto;padding:12px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+h3{margin:0 0 10px;font-size:16px}
+.row{display:flex;gap:8px}
+input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px}
+button{font:inherit;border:0;border-radius:10px;padding:10px 12px;cursor:pointer;background:#e7e8ec}
+button.pri{background:var(--or);color:#fff;font-weight:700}
+.st{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.st:first-child{border-top:0}
+.st .nm{flex:1;min-width:120px}
+.st .nm b{font-size:16px}
+.st .nm small{display:block;color:var(--soft);font-family:monospace;font-size:13px;direction:ltr;text-align:right}
+.tag{font-size:12px;padding:3px 8px;border-radius:10px;white-space:nowrap}
+.tag.live{background:#e8f5e9;color:var(--ok)}
+.tag.wait{background:#fff3e0;color:#b45309}
+.tag.off{background:#fdecea;color:var(--bad)}
+.st button{padding:8px 10px;font-size:14px}
+#pending{display:none;background:#fff3e0;border:1px solid #ffcc80;border-radius:12px;padding:10px 12px;margin-bottom:12px;line-height:1.5}
+#pending.show{display:block}
+.help{color:var(--soft);font-size:14px;line-height:1.55}
+.help ol{margin:6px 0 0;padding-inline-start:20px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:20px;display:none}
+</style>
+</head>
+<body>
+<header>🔑 ניהול קישורים – עמוד התמרורים</header>
+<main>
+ <div id="pending">⚠️ יש שינויים שעוד לא נכנסו לתוקף. הורד את קובץ הקודים והעלה אותו לאתר (הסבר למטה).</div>
+ <div class="card">
+  <h3>תלמיד חדש</h3>
+  <div class="row"><input id="name" placeholder="שם התלמיד"><button class="pri" id="add">צור קישור</button></div>
+ </div>
+ <div class="card"><h3>התלמידים</h3><div id="list"></div></div>
+ <div class="card">
+  <h3>קובץ הקודים</h3>
+  <div class="row"><button class="pri" id="dl" style="flex:1">⬇ הורד signs-keys.json</button><button id="copy">📋 העתק תוכן</button></div>
+  <div class="help">
+   <ol>
+    <li>אחרי הוספה, השבתה או מחיקה של תלמיד – מורידים את הקובץ.</li>
+    <li>ב-GitHub, בריפו של האתר, מחליפים את הקובץ <b>signs-keys.json</b> בקובץ החדש (או פותחים אותו לעריכה ומדביקים את התוכן).</li>
+    <li>תוך דקה-שתיים השינוי נכנס לתוקף: קישור חדש מתחיל לעבוד, וקישור שהושבת מפסיק.</li>
+   </ol>
+   בקובץ שעולה לאתר אין שמות של תלמידים – רק קודים מוצפנים. השמות נשמרים רק בדפדפן הזה.
+  </div>
+ </div>
+ <div class="card">
+  <h3>גיבוי רשימת התלמידים</h3>
+  <div class="row"><button id="bk" style="flex:1">⬇ גיבוי</button><button id="rs" style="flex:1">⬆ שחזור מגיבוי</button></div>
+  <input type="file" id="rsFile" accept=".json" hidden>
+  <div class="help">השמות שמורים רק בדפדפן הזה. כדאי לשמור גיבוי מדי פעם, או כדי לעבור למכשיר אחר.</div>
+ </div>
+</main>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+function h53(str,seed=0){let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+ h1=Math.imul(h1^(h1>>>16),2246822507);h1^=Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507);h2^=Math.imul(h1^(h1>>>13),3266489909);
+ return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);}
+const keyHash=k=>h53('sagi-signs:'+k.trim().toUpperCase());
+const SITE=location.protocol==='https:'?location.origin+location.pathname.replace(/signs-admin\.html$/,''):'https://sagi-s-drive.co.il/';
+const link=c=>SITE+'signs.html#k='+c;
+const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode=()=>{const a=new Uint32Array(7);crypto.getRandomValues(a);return [...a].map(x=>A[x%A.length]).join('');};
+let S=[];try{S=JSON.parse(localStorage.getItem('sgAdmin')||'[]');}catch(_){}
+let server=null,extra=[];   // extra: קודים שבאתר ולא מוכרים כאן (נוצרו במכשיר אחר)
+const save=()=>{try{localStorage.setItem('sgAdmin',JSON.stringify(S));}catch(_){}render();};
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',1800);}
+function fileData(){
+ const keys=S.map(s=>({h:keyHash(s.code),on:s.on!==false})).concat(extra);
+ return JSON.stringify({updated:new Date().toISOString().slice(0,10),keys},null,1);
+}
+function render(){
+ const L=$('list');L.innerHTML='';
+ const sv=server?new Map(server.map(k=>[k.h,k.on!==false])):null;
+ if(!S.length&&!extra.length)L.innerHTML='<div class="help">עוד אין תלמידים. הוסף תלמיד למעלה.</div>';
+ S.forEach((s,i)=>{
+  const h=keyHash(s.code),on=s.on!==false,live=sv&&sv.has(h)&&sv.get(h)===on;
+  const d=document.createElement('div');d.className='st';
+  const tag=!on?(live?'<span class="tag off">מושבת</span>':'<span class="tag wait">יושבת אחרי העלאה</span>'):(live?'<span class="tag live">פעיל</span>':'<span class="tag wait">יפעל אחרי העלאה</span>');
+  d.innerHTML=`<div class="nm"><b></b><small>${s.code}</small></div>${sv?tag:''}`;d.querySelector('b').textContent=s.name;
+  const B=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;d.appendChild(b);};
+  if(on){
+   B('💬 שלח',()=>{const msg=`היי ${s.name}, זה הקישור האישי שלך ללוח התמרורים ולתרגול: ${link(s.code)}\nכדאי לשמור אותו במסך הבית 🙂`;window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank');});
+   B('📋',()=>{navigator.clipboard.writeText(link(s.code)).then(()=>toast('הקישור הועתק'));});
+   B('⏸ השבת',()=>{s.on=false;save();});
+  }else B('▶ הפעל',()=>{s.on=true;save();});
+  B('🗑',()=>{if(confirm(`למחוק את ${s.name}? הקישור שלו יפסיק לעבוד אחרי העלאת הקובץ.`)){S.splice(i,1);save();}});
+  L.appendChild(d);
+ });
+ extra.forEach((k,i)=>{const d=document.createElement('div');d.className='st';d.innerHTML=`<div class="nm"><b>קוד שנוצר במכשיר אחר</b><small>${k.h}</small></div><span class="tag ${k.on!==false?'live':'off'}">${k.on!==false?'פעיל':'מושבת'}</span>`;
+  const b=document.createElement('button');b.textContent='🗑';b.onclick=()=>{extra.splice(i,1);render();};d.appendChild(b);L.appendChild(d);});
+ const pend=server&&fileData().replace(/"updated":"[^"]*",?/,'')!==JSON.stringify({keys:server},null,1).replace(/"updated":"[^"]*",?/,'');
+ const cur=JSON.stringify(S.map(s=>[keyHash(s.code),s.on!==false]).concat(extra.map(k=>[k.h,k.on!==false])).sort()),srv=server?JSON.stringify(server.map(k=>[k.h,k.on!==false]).sort()):null;
+ $('pending').classList.toggle('show',srv!==null&&cur!==srv);
+}
+$('add').onclick=()=>{const n=$('name').value.trim();if(!n){$('name').focus();return;}S.unshift({name:n,code:newCode(),on:true,t:Date.now()});$('name').value='';save();toast('נוצר קישור ל'+n);};
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('add').click();});
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+$('dl').onclick=()=>download('signs-keys.json',fileData());
+$('copy').onclick=()=>navigator.clipboard.writeText(fileData()).then(()=>toast('התוכן הועתק'));
+$('bk').onclick=()=>download('signs-students-backup.json',JSON.stringify(S,null,1));
+$('rs').onclick=()=>$('rsFile').click();
+$('rsFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d))throw 0;
+ const have=new Set(S.map(s=>s.code));d.forEach(s=>{if(s&&s.code&&s.name&&!have.has(s.code))S.push(s);});save();syncExtra();toast('השחזור הושלם');}catch(_){alert('הקובץ לא תקין');}e.target.value='';};
+function syncExtra(){if(!server)return;const mine=new Set(S.map(s=>keyHash(s.code)));extra=server.filter(k=>!mine.has(k.h));render();}
+fetch('signs-keys.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d){server=d.keys||[];syncExtra();}}).catch(()=>{}).finally(render);
+render();
+</script>
+</body>
+</html>
