@@ -93,7 +93,13 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
 .sDel{flex:none;min-width:64px}.sEmpty{opacity:.7;font-size:14px;padding:10px 4px}
 #savePanel .rpRow{display:flex;gap:6px}#savePanel .rpRow button{flex:1}
 #rbPanel .rpRow button{flex:1 1 auto;font-size:15px}
-#drawPanel .rpRow button{flex:1 1 auto;font-size:15px}
+#drawPanel .rpRow button{flex:1 1 auto;font-size:13px;min-height:34px;padding:3px 8px;border-radius:10px}
+#drawPanel{padding:6px 8px;gap:5px;width:min(94%,360px)}
+#drawPanel .rpRow span{font-size:12px}
+#drawPanel .rpHead{font-size:14px}
+#drawPanel .rpHead button{min-height:30px;min-width:34px;padding:0 8px;font-size:18px;line-height:1}
+#drawPanel.min .rpRow{display:none}
+#drawPanel.min{width:auto;min-width:170px}
 #roadPanel{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#1c2620;border-radius:16px;padding:10px;box-shadow:0 8px 30px #0009;z-index:4;width:min(94%,420px);flex-direction:column;gap:8px}
 #roadPanel.open{display:flex}
 .rpHead{display:flex;align-items:center;gap:10px;font-size:16px;cursor:move;touch-action:none;padding:2px 0}
@@ -189,7 +195,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
    <div class="rpRow"><button id="rbOk" class="on">✓ אישור</button><button id="rbDel">🗑 מחק כיכר</button></div>
   </div>
   <div id="drawPanel">
-   <div class="rpHead"><b id="dpTitle">כביש חדש</b></div>
+   <div class="rpHead" id="dpHead"><b id="dpTitle">כביש חדש</b><button id="dpMin" title="הקטן / הגדל">−</button></div>
    <div class="rpRow"><span>נתיבים לכל כיוון</span><button data-dn="1">1</button><button data-dn="2">2</button></div>
    <div class="rpRow"><button data-dt="two">⇄ דו סטרי</button><button data-dt="one">➡ חד סטרי</button><button data-dt="area">▭ משטח (מפרץ / חניה)</button></div>
    <div class="rpRow" id="dpShape"><span>צורה</span><button data-ds="straight">📏 ישר</button><button data-ds="curve">〰 מעוקל כמו שציירתי</button></div>
@@ -1557,7 +1563,7 @@ function makeMark(tool,raw){
 }
 function openDraw(d){
  FREE.draft=d;prepRoad(d.edit||d);
- $('dpTitle').textContent=d.edit?'עריכת כביש – גרור את העיגולים להארכה או להזזה':'כביש חדש';
+ $('dpTitle').textContent=d.edit?'✏️ עריכת כביש':'כביש חדש';if(d.edit&&!$('drawPanel').classList.contains('open'))setHint('גרור את העיגולים הצהובים כדי להאריך או להזיז את הכביש');
  $('dpCancel').textContent=d.edit?'🗑 מחק כביש':'✗ ביטול';
  const r=d.edit||d;
  $('drawPanel').querySelectorAll('[data-dn]').forEach(b=>b.classList.toggle('on',+b.dataset.dn===r.n));
@@ -1603,6 +1609,22 @@ function splitRoad(r){
   for(const m of [...FREE.marks,...FREE.bays,...Object.values(FREE.ctl)])if(m.rid===r.id&&m.s!=null&&m.s>s){m.rid=nr.id;m.s-=s;}
  }
  return cuts.length+1;
+}
+// חלונית הכביש: אפשר לגרור אותה מהכותרת (המיקום נשמר) ולמזער אותה לפס קטן
+{
+ const pn=$('drawPanel'),head=$('dpHead');let d=null;
+ const place=(x,y)=>{const st=$('stage').getBoundingClientRect(),w=pn.offsetWidth,h=pn.offsetHeight;
+  x=Math.max(0,Math.min(st.width-w,x));y=Math.max(0,Math.min(st.height-h,y));
+  pn.style.left=x+'px';pn.style.top=y+'px';pn.style.bottom='auto';pn.style.transform='none';return {x,y};};
+ head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=pn.getBoundingClientRect(),st=$('stage').getBoundingClientRect();d={dx:e.clientX-r.left,dy:e.clientY-r.top,st,moved:false};head.setPointerCapture(e.pointerId);e.preventDefault();});
+ head.addEventListener('pointermove',e=>{if(!d)return;d.moved=true;d.pos=place(e.clientX-d.st.left-d.dx,e.clientY-d.st.top-d.dy);});
+ const up=()=>{if(d&&d.moved&&d.pos){try{localStorage.setItem('dpPos',JSON.stringify(d.pos));}catch(_){}}else if(d&&pn.classList.contains('min'))toggleMin();d=null;};
+ head.addEventListener('pointerup',up);head.addEventListener('pointercancel',()=>{d=null;});
+ const toggleMin=()=>{pn.classList.toggle('min');$('dpMin').textContent=pn.classList.contains('min')?'+':'−';try{localStorage.setItem('dpMin',pn.classList.contains('min')?'1':'');}catch(_){}};
+ $('dpMin').onclick=toggleMin;
+ try{if(localStorage.getItem('dpMin')){pn.classList.add('min');$('dpMin').textContent='+';}}catch(_){}
+ // בכל פתיחה – חוזרים למקום ששמרת (ומוודאים שהחלון בתוך המסך)
+ new MutationObserver(()=>{if(!pn.classList.contains('open'))return;let s=null;try{s=JSON.parse(localStorage.getItem('dpPos')||'null');}catch(_){}if(s)requestAnimationFrame(()=>place(s.x,s.y));}).observe(pn,{attributes:true,attributeFilter:['class']});
 }
 function closeDraw(){FREE.draft=null;$('drawPanel').classList.remove('open');rbRefresh();redrawFree();FREE.drawMarks();
  for(const c of [...cars]){if(!FREE.onRoad(c)){c.el.remove();cars=cars.filter(x=>x!==c);}else{FREE.snap(c);refreshPath(c);}}renderAll();}
@@ -2249,7 +2271,10 @@ function dropLight(st,p){
 function dropSign(t,p,dual){
  gGhost.innerHTML='';gHL.innerHTML='';
  const ap=nearestApproach(p,t);
- if(ap){scene.signs[ap]=t;if(scene.dual){if(dual)scene.dual[ap]=true;else delete scene.dual[ap];}setHint(`תמרור "${signName(t)}" הוצב`);}
+ if(ap){
+  // אותו תמרור כבר עומד שם, והשני הונח בצד השני של הכביש → שני הצדדים
+  if(!dual&&scene.dual&&scene.signs[ap]===t&&scene.mirrorSpot&&scene.signSpot){const m=scene.mirrorSpot(ap),s=scene.signSpot(ap);if(dist(p,m)<dist(p,s))dual=true;else if(scene.dual[ap])dual=true;}
+  scene.signs[ap]=t;if(scene.dual){if(dual)scene.dual[ap]=true;else delete scene.dual[ap];}setHint(dual?`תמרור "${signName(t)}" בשני צדי הכביש`:`תמרור "${signName(t)}" הוצב`);}
  else setHint('התמרור הוסר');
  scene.drawMarks();cars.forEach(refreshPath);renderAll();
 }
