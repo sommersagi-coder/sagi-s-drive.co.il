@@ -55,6 +55,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
 #tray{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:8px 10px;background:#121a15d8;border-radius:18px;touch-action:pan-x;max-width:96%;overflow-x:auto;scrollbar-width:thin;overscroll-behavior:contain}
 #tray .tc{touch-action:pan-x;width:40px;height:62px;display:flex;align-items:center;justify-content:center;border-radius:10px;cursor:grab;flex:none}
 #tray .tc:active{background:#ffffff20}
+#tray .tc.arm{background:#2e7d32;outline:3px solid #76ff03;outline-offset:-3px}
 @media (max-width:640px){#tray .tc{width:36px;height:58px}#tray{gap:3px;padding:6px 8px}}
 #tray .tl{font-size:12px;opacity:.7;align-self:center;padding-inline-end:4px;white-space:nowrap}
 #drawPanel{display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#1c2620;border-radius:16px;padding:10px;box-shadow:0 8px 30px #0009;z-index:4;width:min(94%,440px);flex-direction:column;gap:8px}
@@ -463,17 +464,13 @@ function makeJunction(withN){
  name:withN?'plus':'t',arms:withN?['E','W','S','N']:['E','W','S'],
  home:withN?{x:C-450,y:C-450,w:900}:{x:C-400,y:C-330,w:800},phone:.7,boxRules:true,
  signs:K(),cross:K(),stopLines:K(),lights:K(),dual:{},
- cfg:{main:{n:1,dir:'two',median:'dash',gap:true},S:{n:1,dir:'two',median:'dash'},N:{n:1,dir:'two',median:'dash'}},
+ cfg:{main:{median:'dash',gap:true},E:{n:1,dir:'two'},W:{n:1,dir:'two'},S:{n:1,dir:'two',median:'dash'},N:{n:1,dir:'two',median:'dash'}},
  bays:[],peds:[],slips:[],blinks:[],
  arrows:withN?{E:{},W:{},S:{},N:{}}:{E:{},W:{},S:{}},
  roadMode:false,
  side(a){return a==='S'||a==='N';},
  armCfg(a){
-  if(this.side(a))return this.cfg[a];
-  const m=this.cfg.main;
-  if(m.dir==='two')return {n:m.n,dir:'two'};
-  // east: נוסעים משמאל לימין → המערבי נכנס לצומת, המזרחי יוצא
-  return {n:m.n,dir:(m.dir==='east')===(a==='W')?'in':'out'};
+  return this.cfg[a]; // לכל צד של הכביש הראשי הגדרה משלו – אפשר חד סטרי מצד אחד ודו סטרי מהצד השני
  },
  nIn(a){const c=this.armCfg(a);return c.dir==='out'?0:c.n;},
  nOut(a){const c=this.armCfg(a);return c.dir==='in'?0:c.n;},
@@ -495,8 +492,11 @@ function makeJunction(withN){
  armOff(a,p){return a==='E'?C-p.y:a==='W'?p.y-C:a==='S'?p.x-C:C-p.x;},
  avail(a){return this.arms.filter(b=>b!==a&&this.nOut(b)>0).map(b=>({b,m:MOVE[a+b]}));},
  // קו רציף או שטח הפרדה באמצע הכביש הראשי חוסמים כל תנועה שחוצה אותו
- median(){return this.cfg.main.dir==='two'?this.cfg.main.median:'none';},
- gapOpen(){const m=this.median();return m==='none'||m==='dash'||this.cfg.main.gap;},
+ two(a){return this.cfg[a].dir==='two';},
+ median(){return this.two('E')||this.two('W')?this.cfg.main.median:'none';},
+ gapOpen(){const m=this.median();return m==='none'||m==='dash'||this.cfg.main.gap||!(this.two('E')&&this.two('W'));},
+ // קטעי קו האמצע של הכביש הראשי – רק בצדדים הדו סטריים
+ medSegs(G,full){if(!this.gapOpen()&&full)return [[-2400,3600]];return [[-2400,G.xL,'W'],[G.xR,3600,'E']].filter(s=>this.two(s[2])).map(s=>[s[0],s[1]]);},
  blocked(a,b){return !this.gapOpen()&&['ES','SW','NE','WN','NS','SN'].includes(a+b);},
  availOk(a){return this.avail(a).filter(x=>!this.blocked(a,x.b));},
  options(a){
@@ -607,9 +607,8 @@ function makeJunction(withN){
    }else if(c.n===2)line(0,'24 20');
   }
   // קו האמצע של הכביש הראשי: לאורך כל הכביש, עם פתח מול הצומת אם הוא פתוח
-  const md=this.median(),open=this.gapOpen(),gx0=G.xL,gx1=G.xR;
-  const segs=open?[[-2400,gx0],[gx1,3600]]:[[-2400,3600]];
-  if(md==='dash')for(const [x0,x1] of [[-2400,gx0-14],[gx1+14,3600]])el('line',{x1:x0,y1:C,x2:x1,y2:C,stroke:'#fff','stroke-width':5,'stroke-dasharray':'26 20'},gScene);
+  const md=this.median(),segs=this.medSegs(G,true);
+  if(md==='dash')for(const [x0,x1] of this.medSegs(G,false))el('line',{x1:x0>-2400?x0+14:x0,y1:C,x2:x1<3600?x1-14:x1,y2:C,stroke:'#fff','stroke-width':5,'stroke-dasharray':'26 20'},gScene);
   if(md==='line')for(const [x0,x1] of segs)el('line',{x1:x0+(x0>-2400?14:0),y1:C,x2:x1-(x1<3600?14:0),y2:C,stroke:'#fff','stroke-width':6},gScene);
   if(md==='island')for(let [x0,x1] of segs){if(x0>-2400)x0+=30;if(x1<3600)x1-=30;islandShape(x0,C,x1,C);}
  },
@@ -619,7 +618,7 @@ function makeJunction(withN){
   if(this.roadMode){
    const G=this.geo(),ml=(k,x1,y1,x2,y2)=>{const g=el('g',{class:'mline','data-k':k,style:'cursor:pointer'},gMarks);
     el('line',{x1,y1,x2,y2,stroke:'#ffeb3b','stroke-width':14,opacity:.45},g);el('line',{x1,y1,x2,y2,stroke:'transparent','stroke-width':40},g);};
-   if(this.cfg.main.dir==='two')ml('main',-2400,C,3600,C);
+   for(const [x0,x1] of this.medSegs(G,false))ml('main',x0,C,x1,C);
    if(this.cfg.S.dir==='two')ml('S',C,G.bS+10,C,3600);
    if(withN&&this.cfg.N.dir==='two')ml('N',C,-2400,C,G.bN-10);
   }
@@ -661,7 +660,7 @@ function makeJunction(withN){
    }
    if(this.roadMode){
     const p=this.xy(a,e+170,0);
-    const g=el('g',{class:'rbadge','data-a':this.side(a)?a:'main',transform:`translate(${p.x} ${p.y})`,style:'cursor:pointer'},gMarks);
+    const g=el('g',{class:'rbadge','data-a':a,transform:`translate(${p.x} ${p.y})`,style:'cursor:pointer'},gMarks);
     el('circle',{r:30,fill:'#ffeb3b',stroke:'#222','stroke-width':3},g);
     el('text',{'text-anchor':'middle','dominant-baseline':'central','font-size':30},g).textContent='⚙';
    }
@@ -724,7 +723,7 @@ function makeJunction(withN){
   const G=this.geo(),m=3;
   if(this.cfg.S.dir==='two'&&this.cfg.S.median==='island'&&Math.abs(p.x-C)<11&&p.y>G.bS+28)return false;
   if(withN&&this.cfg.N.dir==='two'&&this.cfg.N.median==='island'&&Math.abs(p.x-C)<11&&p.y<G.bN-28)return false;
-  if(this.median()==='island'&&Math.abs(p.y-C)<11&&!(this.gapOpen()&&p.x>G.xL-28&&p.x<G.xR+28))return false;
+  if(this.median()==='island'&&Math.abs(p.y-C)<11&&this.two(p.x<C?'W':'E')&&!(this.gapOpen()&&p.x>G.xL-28&&p.x<G.xR+28))return false;
   for(const r of this.rects(G)){const mx=r.side==='ns'?0:m,my=r.side==='ew'?0:m;if(p.x>=r.x+mx&&p.x<=r.x+r.w-mx&&p.y>=r.y+my&&p.y<=r.y+r.h-my)return true;}
   for(const {cx,cy,sx,sy} of this.fillets(G)){
    const inX=sx>0?(p.x>=cx-m&&p.x<=cx+CR):(p.x<=cx+m&&p.x>=cx-CR),inY=sy>0?(p.y>=cy-m&&p.y<=cy+CR):(p.y<=cy+m&&p.y>=cy-CR);
@@ -1022,14 +1021,17 @@ const FREE={
   for(const rb of this.rbs)rbDraw(rb,'side');
   const corners=freeCorners(),Pp=a=>a.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ');this._corners=corners;
   // חיבור קצה לקצה: טלאי קטן שמכסה את התפר בין שני הכבישים
-  const joins=[];{const rr=rs.filter(r=>r.type!=='area');for(let i=0;i<rr.length;i++)for(const E of roadEnds(rr[i]))for(let j=i+1;j<rr.length;j++)for(const F of roadEnds(rr[j]))if(dist(E.p,F.p)<4)joins.push({p:E.p,u:E.out,h:Math.max(roadHalf(rr[i]),roadHalf(rr[j]))});}
+  const joins=[];{const rr=rs.filter(r=>r.type!=='area');for(let i=0;i<rr.length;i++)for(const E of roadEnds(rr[i]))for(let j=i+1;j<rr.length;j++)for(const F of roadEnds(rr[j]))if(dist(E.p,F.p)<4){const hi=roadHalf(rr[i]),hj=roadHalf(rr[j]),nar=hi<hj?E:F;joins.push({p:E.p,u:E.out,h:Math.max(hi,hj),hn:Math.min(hi,hj),un:nar.out,ln:nar.r.len});}}
   const patch=(J,w,fill)=>{const n={x:-J.u.y,y:J.u.x},a=[[-5,-w],[5,-w],[5,w],[-5,w]].map(([t,o])=>({x:J.p.x+J.u.x*t+n.x*o,y:J.p.y+J.u.y*t+n.y*o}));el('polygon',{points:Pp(a),fill},gScene);};
-  for(const J of joins)patch(J,J.h+SW,'#cfcabd');
+  // כביש צר שמתחבר לכביש רחב יותר (למשל חד סטרי לדו סטרי): מעבר משופע במקום מדרגה
+  const taper=(J,ext,fill)=>{if(J.h-J.hn<2)return;const u=J.un,n={x:-u.y,y:u.x},L=Math.min(Math.max(90,(J.h-J.hn)*4),J.ln*.45);
+   const a=[[0,J.h+ext],[-L,J.hn+ext],[-L,-J.hn-ext],[0,-J.h-ext]].map(([s,o])=>({x:J.p.x+u.x*s+n.x*o,y:J.p.y+u.y*s+n.y*o}));el('polygon',{points:Pp(a),fill},gScene);};
+  for(const J of joins){patch(J,J.h+SW,'#cfcabd');taper(J,SW,'#cfcabd');}
   for(const c of corners){const k=SW/c.R,T1s={x:c.T1.x+(c.ctr.x-c.T1.x)*k,y:c.T1.y+(c.ctr.y-c.T1.y)*k},T2s={x:c.T2.x+(c.ctr.x-c.T2.x)*k,y:c.T2.y+(c.ctr.y-c.T2.y)*k};
    el('polygon',{points:Pp([...arcPts(c.ctr,c.T1,c.T2),...arcPts(c.ctr,T2s,T1s)]),fill:'#cfcabd'},gScene);}
   for(const r of rs)el('polyline',{points:pl(r),fill:'none',stroke:'#4b5056','stroke-width':2*roadHalf(r),'stroke-linejoin':'round','stroke-linecap':'butt'},gScene);
   for(const rb of this.rbs)rbDraw(rb,'asph');
-  for(const J of joins)patch(J,J.h,'#4b5056');
+  for(const J of joins){patch(J,J.h,'#4b5056');taper(J,0,'#4b5056');}
   for(const c of corners)el('polygon',{points:Pp([c.X,...arcPts(c.ctr,c.T1,c.T2)]),fill:'#4b5056',stroke:'#4b5056','stroke-width':3,'stroke-linejoin':'round'},gScene); // פינה מעוגלת
   drawIsles();
   for(const r of rs){
@@ -1725,7 +1727,7 @@ function solidLines(){
  if(scene===FREE)return [...FREE.marks.filter(m=>m.type==='solid'||m.type==='island').map(m=>m.pts),...FREE.isles.filter(is=>is.geo).map(is=>[...is.geo.pts,is.geo.pts[0]])];
  if(scene===TJ){
   const out=[],G=TJ.geo(),md=TJ.median();
-  if(md==='line'||md==='island')(TJ.gapOpen()?[[-2400,G.xL],[G.xR,3600]]:[[-2400,3600]]).forEach(([a,b])=>out.push([{x:a,y:C},{x:b,y:C}]));
+  if(md==='line'||md==='island')TJ.medSegs(G,true).forEach(([a,b])=>out.push([{x:a,y:C},{x:b,y:C}]));
   if(TJ.cfg.S.dir==='two'&&(TJ.cfg.S.median==='line'||TJ.cfg.S.median==='island'))out.push([{x:C,y:G.bS+30},{x:C,y:3600}]);
   if(TJ.arms.includes('N')&&TJ.cfg.N.dir==='two'&&(TJ.cfg.N.median==='line'||TJ.cfg.N.median==='island'))out.push([{x:C,y:-2400},{x:C,y:G.bN-30}]);
   return out;
@@ -2242,11 +2244,13 @@ const signIcon=t=>lotNum(t)&&LOT_BY[lotNum(t)]?`<img src="${lotSrc(lotNum(t))}" 
 let trayDrag=null;
 // פריט בחניון: החלקה לאורך החניון גוללת אותו, משיכה החוצה (לכיוון הכביש) גוררת את הפריט
 let trayTab='veh',curTab='veh';
+let trayArm=null; // פריט שנבחר בלחיצה – הלחיצה הבאה על הכביש מציבה אותו
+function disarm(){if(trayArm){trayArm.d.classList.remove('arm');trayArm=null;}}
 function trayItem(html,title,onStart,onMove,onDrop){
  const d=document.createElement('div');d.className='tc';d.dataset.tab=curTab;if(typeof html==='string')d.innerHTML=html;else d.appendChild(html);d.title=title;
  let pend=null;
  const begin=e=>{
-  if(anim)resetAnim();if(mode!=='move')setMode('move');
+  disarm();if(anim)resetAnim();if(mode!=='move')setMode('move');
   try{d.setPointerCapture(e.pointerId);}catch(_){}
   trayDrag={id:e.pointerId};pend=null;onStart(svgPt(e));onMove(svgPt(e));
  };
@@ -2261,13 +2265,17 @@ function trayItem(html,title,onStart,onMove,onDrop){
   else if(along>10)pend=null; // גלילה של החניון
  });
  const end=e=>{
-  if(pend&&e.pointerId===pend.id){pend=null;if(e.type==='pointerup')setHint('משוך את הפריט מהחניון אל הכביש');return;}
+  if(pend&&e.pointerId===pend.id){pend=null;if(e.type==='pointerup'){
+   if(trayArm&&trayArm.d===d){disarm();setHint('הבחירה בוטלה');return;}
+   disarm();if(anim)resetAnim();if(mode!=='move')setMode('move');
+   trayArm={d,onStart,onMove,onDrop};d.classList.add('arm');setHint('לחץ על הכביש במקום שבו תרצה להציב (או גרור כרגיל)');}return;}
   if(!trayDrag||e.pointerId!==trayDrag.id)return;trayDrag=null;onDrop(svgPt(e),e.type==='pointerup');
  };
  d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
  tray.appendChild(d);
 }
 function buildTray(){
+ disarm();
  tray.innerHTML='<span class="tl">גרור לנתיב:</span>';curTab='veh';
  for(const v of VEH){
   const ic=el('svg',{width:32,height:56,viewBox:v.type==='bus'?'-18 -48 36 96':v.type==='moto'?'-12 -21 24 42':'-16 -28 32 56'});vehicleShape(el('g',{},ic),v.type,v.color,false);
@@ -2346,7 +2354,7 @@ function applyTab(){
  $('trayTabs').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.tab===trayTab);b.style.display=tabs.has(b.dataset.tab)?'':'none';});
  tray.scrollLeft=0;tray.scrollTop=0;
 }
-$('trayTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{trayTab=b.dataset.tab;applyTab();});
+$('trayTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{disarm();trayTab=b.dataset.tab;applyTab();});
 
 /* ---------- מגע ועט ---------- */
 const ptrs=new Map();let rdrag=null,slipTap=null,bayRs=null,bayDrag=null,rstroke=null,slDrag=null,pinch=null,drag=null,stroke=null,primary=null,ignore=false,signDrag=null,lightDrag=null,pedDrag=null,xDrag=null;
@@ -2374,6 +2382,8 @@ let lpTimer=null,longPressed=false;
 function startLong(e,fn){longPressed=false;clearTimeout(lpTimer);const ev={clientX:e.clientX,clientY:e.clientY};lpTimer=setTimeout(()=>{longPressed=true;fn(ev);},550);}
 function cancelLong(){clearTimeout(lpTimer);}
 svg.addEventListener('pointerdown',e=>{
+ if(trayArm&&!ptrs.size){const a=trayArm;disarm();e.preventDefault();e.stopPropagation();hideDel();closePops();
+  const p=svgPt(e);gGhost.innerHTML='';try{a.onStart(p);a.onMove(p);}catch(_){}a.onDrop(p,true);return;}
  hideDel();
  closePops();
  ptrs.set(e.pointerId,{clientX:e.clientX,clientY:e.clientY});
@@ -2735,7 +2745,9 @@ function restore(d){
  uid=Math.max(uid,d.uid||0);
  const D=d.data||{};
  if(scene===ROUND&&D.marked!=null)marked=D.marked;
- if(scene===TJ){TJ.dual={};Object.assign(TJ,clone(D));}
+ if(scene===TJ){TJ.dual={};Object.assign(TJ,clone(D));
+  const m=TJ.cfg.main; // קבצים ישנים: הגדרה אחת לכל הכביש הראשי
+  if(m&&!TJ.cfg.E){const n=m.n||1,dr=m.dir||'two';TJ.cfg.E={n,dir:dr==='two'?'two':dr==='east'?'out':'in'};TJ.cfg.W={n,dir:dr==='two'?'two':dr==='east'?'in':'out'};delete m.n;delete m.dir;}}
  if(scene===FREE){
   FREE.roads=(D.roads||[]).map(r=>prepRoad({id:r.id,pts:r.pts,n:r.n,type:r.type,mergeBay:r.mergeBay}));
   FREE.bays=D.bays||[];FREE.marks=D.marks||[];FREE.signs=D.signs||{};FREE.dual=D.dual||{};FREE.lights=D.lights||{};FREE.ctl=D.ctl||{};FREE.blinks=D.blinks||[];FREE.isles=D.isles||[];
@@ -2832,8 +2844,8 @@ function setRoadMode(on){setTimeout(updUndo,0);
  if(scene===TJ){TJ.drawMarks();renderAll();}
  if(on)setHint('⚙ משנה כביש · לחיצה על קו אמצע צהוב משנה אותו · לחיצה על חץ מחליפה אותו');
 }
-const DIRS={main:[['two','⇄ דו סטרי'],['west','חד סטרי ⬅'],['east','חד סטרי ➡']],S:[['two','⇅ דו סטרי'],['in','חד סטרי ⬆ לצומת'],['out','חד סטרי ⬇ מהצומת']],N:[['two','⇅ דו סטרי'],['in','חד סטרי ⬇ לצומת'],['out','חד סטרי ⬆ מהצומת']]};
-const RP_NAME={main:'הכביש הראשי',S:'הכביש למטה',N:'הכביש למעלה'};
+const DIRS={E:[['two','⇄ דו סטרי'],['in','חד סטרי ⬅ לצומת'],['out','חד סטרי ➡ מהצומת']],W:[['two','⇄ דו סטרי'],['in','חד סטרי ➡ לצומת'],['out','חד סטרי ⬅ מהצומת']],S:[['two','⇅ דו סטרי'],['in','חד סטרי ⬆ לצומת'],['out','חד סטרי ⬇ מהצומת']],N:[['two','⇅ דו סטרי'],['in','חד סטרי ⬇ לצומת'],['out','חד סטרי ⬆ מהצומת']]};
+const RP_NAME={main:'הכביש הראשי',E:'הכביש הראשי – צד ימין',W:'הכביש הראשי – צד שמאל',S:'הכביש למטה',N:'הכביש למעלה'};
 function openRoadPanel(k){
  rpArm=k;$('rpTitle').textContent=RP_NAME[k];
  const c=TJ.cfg[k],box=$('rpDirs');
