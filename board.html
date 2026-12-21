@@ -63,6 +63,13 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
 #drawPanel.open{display:flex}
 #rbPanel{display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#1c2620;border-radius:16px;padding:10px;box-shadow:0 8px 30px #0009;z-index:4;width:min(94%,440px);flex-direction:column;gap:8px}
 #rbPanel.open{display:flex}
+#askBox{display:none;position:absolute;inset:0;background:#0007;z-index:9;align-items:center;justify-content:center}
+#askBox.open{display:flex}
+#askBox>div{background:#1c2620;border-radius:16px;padding:14px;width:min(92%,380px);display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 30px #0009}
+#askBox b{font-size:16px;margin-bottom:4px}
+#askBox button{min-height:46px;font-size:15px;text-align:right;padding:6px 12px}
+#askBox button small{display:block;opacity:.7;font-size:12px}
+#askBox button.cancel{background:transparent;text-align:center}
 #savePanel{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#1c2620;border-radius:16px;padding:12px;box-shadow:0 8px 30px #0009;z-index:6;width:min(94%,460px);max-height:86%;flex-direction:column;gap:8px}
 #savePanel.open{display:flex}
 #lotPanel{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#1c2620;border-radius:16px;padding:12px;box-shadow:0 8px 30px #0009;z-index:7;width:min(96%,620px);height:min(92%,760px);flex-direction:column;gap:8px;color:#eee}
@@ -165,7 +172,8 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
    <button id="lotBtn">📘 לוח התמרורים</button>
    <button id="saveBtn">💾 שמור תרחיש</button>
    <button id="loadBtn">📂 התרחישים שלי</button>
-   <button id="clear">🗑 נקה הכל</button>
+   <button id="clear">🗑 נקה רכבים ותמרורים</button>
+   <button id="freshFree">📄 דף חדש – מוחק גם את הכבישים</button>
   </div>
  </div>
  <div id="stage">
@@ -2721,8 +2729,8 @@ svg.addEventListener('pointercancel',endPointer);
 
 /* ---------- סרגל ---------- */
 const menu=$('menu'),sceneMenu=$('sceneMenu');
-function closePops(){menu.classList.remove('open');sceneMenu.classList.remove('open');}
-$('more').onclick=e=>{e.stopPropagation();sceneMenu.classList.remove('open');menu.classList.toggle('open');};
+function closePops(){$('freshFree').style.display=scene===FREE?'':'none';menu.classList.remove('open');sceneMenu.classList.remove('open');}
+$('more').onclick=e=>{e.stopPropagation();sceneMenu.classList.remove('open');$('freshFree').style.display=scene===FREE?'':'none';menu.classList.toggle('open');};
 $('sceneBtn').onclick=e=>{e.stopPropagation();menu.classList.remove('open');sceneMenu.classList.toggle('open');};
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('.pop')&&!e.target.closest('#more')&&!e.target.closest('#sceneBtn'))closePops();});
 
@@ -2775,6 +2783,20 @@ $('marks').onclick=()=>{
 $('noPath').onclick=()=>{const c=sel();if(c){c.exit=null;c.path=null;renderAll();}closePops();};
 $('delCar').onclick=()=>{const c=sel();if(c){c.el.remove();cars=cars.filter(x=>x!==c);selected=null;renderAll();}closePops();};
 let clearArmed=false;
+// כביש חופשי: דף חדש – מוחק גם את הכבישים והכיכרות (לחיצה שנייה לאישור). תרחישים שמורים לא נפגעים
+let freshArm=0;
+$('freshFree').onclick=()=>{
+ const b=$('freshFree');
+ if(Date.now()-freshArm>4000){freshArm=Date.now();b.textContent='⚠️ לחץ שוב לאישור – הכול יימחק';b.style.background='#b71c1c';
+  setTimeout(()=>{if(Date.now()-freshArm>=4000){b.textContent='📄 דף חדש – מוחק גם את הכבישים';b.style.background='';}},4100);return;}
+ freshArm=0;b.textContent='📄 דף חדש – מוחק גם את הכבישים';b.style.background='';closePops();
+ guardLeave(freshPage);};
+function freshPage(){curSave=null;
+ if(FREE.draft)closeDraw();
+ $('clear').onclick();
+ Object.assign(FREE,{roads:[],rbs:[],bays:[],marks:[],blinks:[],isles:[],signs:{},lights:{},ctl:{},dual:{},rbSel:null});
+ gScene.innerHTML='';FREE.draw();FREE.drawMarks();renderAll();closePops();setHint('📄 דף חדש · לחץ על 🖌 בנייה כדי לצייר כביש');
+}
 $('clear').onclick=e=>{
  anim=null;gBoom.innerHTML='';cars.forEach(c=>c.el.remove());cars=[];strokes.forEach(s=>s.el.remove());strokes=[];selected=null;
  if(scene.bays){scene.bays=[];if(scene===TJ){gScene.innerHTML='';scene.draw();}}
@@ -2824,13 +2846,46 @@ function restore(d){
  buildTray();renderAll();return true;
 }
 const SC_NAME={round:'כיכר דו-נתיבית',round1:'כיכר חד-נתיבית',t:'צומת T',plus:'צומת רגיל',free:'כביש חופשי'};
+// חלונית שאלה: כותרת + כפתורים [{t,sub,fn}] + ביטול
+function ask(title,opts){
+ let A=$('askBox');if(!A){A=document.createElement('div');A.id='askBox';$('stage').appendChild(A);A.addEventListener('pointerdown',e=>{if(e.target===A)A.classList.remove('open');});}
+ A.innerHTML='';const box=document.createElement('div');const h=document.createElement('b');h.textContent=title;box.appendChild(h);
+ for(const o of [...opts,{t:'ביטול',cancel:true}]){const b=document.createElement('button');if(o.cancel)b.className='cancel';b.textContent=o.t;if(o.sub){const s=document.createElement('small');s.textContent=o.sub;b.appendChild(s);}b.onclick=()=>{A.classList.remove('open');if(o.fn)o.fn();};box.appendChild(b);}
+ A.appendChild(box);A.classList.add('open');
+}
+// התרחיש השמור שפתוח עכשיו – כדי לשמור עליו שינויים ולהזהיר לפני יציאה
+let curSave=null;
+const snapStr=()=>JSON.stringify(snapshot());
+const dirty=()=>!!curSave&&snapStr()!==curSave.snap;
+function markSaved(name){curSave={name,snap:snapStr()};}
+function overwriteSave(){
+ const a=loadSaves(),i=a.findIndex(x=>x.name===curSave.name),item={name:curSave.name,date:Date.now(),data:snapshot()};
+ if(i>=0)a[i]=item;else a.unshift(item);
+ if(storeSaves(a)){markSaved(item.name);setHint(`השינויים בתרחיש "${item.name}" נשמרו`);return true;}return false;
+}
+// לפני שעוזבים תרחיש עם שינויים שלא נשמרו
+function guardLeave(go){
+ if(!dirty()){go();return;}
+ ask(`יש שינויים שלא נשמרו בתרחיש "${curSave.name}"`,[
+  {t:'💾 שמור את השינויים',fn:()=>{if(overwriteSave())go();}},
+  {t:'צא בלי לשמור',fn:go}]);
+}
 function saveScenario(){
  closePops();
+ if(curSave){
+  ask(`שמירת שינויים בתרחיש "${curSave.name}"`,[
+   {t:'💾 שמור את השינויים',sub:'מחליף את הגרסה הקודמת',fn:overwriteSave},
+   {t:'➕ שמור כתרחיש חדש',sub:'הקודם נשאר כמו שהיה',fn:saveNew}]);
+  return;
+ }
+ saveNew();
+}
+function saveNew(){
  const name=(prompt('שם לתרחיש:',SC_NAME[scene.name]+' '+new Date().toLocaleDateString('he-IL'))||'').trim();
  if(!name)return;
  const a=loadSaves(),i=a.findIndex(x=>x.name===name),item={name,date:Date.now(),data:snapshot()};
  if(i>=0){if(!confirm(`כבר יש תרחיש בשם "${name}". להחליף אותו?`))return;a[i]=item;}else a.unshift(item);
- if(storeSaves(a))setHint(`התרחיש "${name}" נשמר`);
+ if(storeSaves(a)){markSaved(name);setHint(`התרחיש "${name}" נשמר`);}
 }
 let delArmed=null;
 function openSaves(){
@@ -2839,7 +2894,7 @@ function openSaves(){
  a.forEach((it,i)=>{
   const row=document.createElement('div');row.className='sRow';
   const o=document.createElement('button');o.className='sOpen';o.innerHTML=`<b></b><small>${SC_NAME[it.data.scene]||''} · ${new Date(it.date).toLocaleDateString('he-IL')}</small>`;o.querySelector('b').textContent=it.name;
-  o.onclick=()=>{P.classList.remove('open');if(restore(it.data))setHint(`נפתח: ${it.name}`);};
+  o.onclick=()=>{P.classList.remove('open');guardLeave(()=>{if(restore(it.data)){markSaved(it.name);setHint(`נפתח: ${it.name}`);}});};
   const d=document.createElement('button');d.className='sDel';d.textContent='🗑';
   d.onclick=()=>{if(delArmed!==it.name){delArmed=it.name;d.textContent='בטוח?';setTimeout(()=>{if(delArmed===it.name){delArmed=null;d.textContent='🗑';}},2500);return;}
    delArmed=null;storeSaves(loadSaves().filter(x=>x.name!==it.name));openSaves();setHint('התרחיש נמחק');};
@@ -3157,7 +3212,7 @@ function loadScene(name){
  if(!hist.busy){hist.stack=[];}
  buildTray();renderAll();
 }
-sceneMenu.querySelectorAll('button').forEach(b=>b.onclick=()=>{closePops();if(b.dataset.scene!==scene.name)loadScene(b.dataset.scene);});
+sceneMenu.querySelectorAll('button').forEach(b=>b.onclick=()=>{closePops();if(b.dataset.scene!==scene.name)guardLeave(()=>{curSave=null;loadScene(b.dataset.scene);});});
 
 scene=null;
 loadScene('round');
