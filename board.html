@@ -105,7 +105,15 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
 #savePanel .rpHead{display:flex;justify-content:space-between;align-items:center}
 #saveList{overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-height:40px}
 .sRow{display:flex;gap:6px}.sOpen{flex:1;display:flex;flex-direction:column;align-items:flex-start;text-align:start}.sOpen small{opacity:.65;font-size:12px}
-.sDel{flex:none;min-width:64px}.sEmpty{opacity:.7;font-size:14px;padding:10px 4px}
+.sDel{flex:none;min-width:64px}
+.sTopic{font-weight:700;font-size:14px;opacity:.8;margin:8px 2px 0;display:flex;justify-content:space-between}
+#scTitle{position:absolute;z-index:4;top:10px;left:50%;transform:translateX(-50%);background:#000000c4;color:#fff;border-radius:14px;padding:6px 8px 6px 14px;display:flex;align-items:center;gap:8px;max-width:80%;cursor:pointer}
+#scTitle .tt{display:flex;flex-direction:column;text-align:center;min-width:0}
+#scTitle b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#scTitle small{font-size:13px;opacity:.85}
+#scTitle small:empty{display:none}
+#scTitleX{min-height:30px;min-width:30px;padding:0;border-radius:50%;background:#ffffff22;color:#fff;font-size:14px}
+#stage.hasTitle #hint{top:auto;bottom:12px}.sEmpty{opacity:.7;font-size:14px;padding:10px 4px}
 #savePanel .rpRow{display:flex;gap:6px}#savePanel .rpRow button{flex:1}
 #rbPanel .rpRow button{flex:1 1 auto;font-size:15px}
 #drawPanel .rpRow button{flex:1 1 auto;font-size:13px;min-height:34px;padding:3px 8px;border-radius:10px}
@@ -191,6 +199,7 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
  <div id="stage">
   <svg id="svg" viewBox="150 150 900 900" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
   <div id="hint"></div>
+  <div id="scTitle" hidden><div class="tt"><b></b><small></small></div><button id="scTitleX" aria-label="הסתר כותרת">✕</button></div>
   <div id="zoomBox"><button id="zIn" title="התקרב">＋</button><button id="zOut" title="התרחק">－</button></div>
   <div id="trayTabs"><button data-tab="veh">🚗<span class="t"> רכבים</span></button><button data-tab="sign">🛑<span class="t"> תמרורים</span></button><button data-tab="road">🛣<span class="t"> תוספות</span></button></div>
   <div id="tray"></div>
@@ -2864,7 +2873,7 @@ $('freshFree').onclick=()=>{
   setTimeout(()=>{if(Date.now()-freshArm>=4000){b.textContent='📄 דף חדש – מוחק גם את הכבישים';b.style.background='';}},4100);return;}
  freshArm=0;b.textContent='📄 דף חדש – מוחק גם את הכבישים';b.style.background='';closePops();
  guardLeave(freshPage);};
-function freshPage(){curSave=null;
+function freshPage(){curSave=null;updTitle();
  if(FREE.draft)closeDraw();
  gHL.innerHTML='';if(typeof gGhost!=='undefined')gGhost.innerHTML='';gTargets.innerHTML='';gBoom.innerHTML='';if(typeof rstroke!=='undefined'&&rstroke&&rstroke.el){rstroke.el.remove();rstroke=null;}hideDel();
  $('clear').onclick();
@@ -2931,9 +2940,26 @@ function ask(title,opts){
 let curSave=null;
 const snapStr=()=>JSON.stringify(snapshot());
 const dirty=()=>!!curSave&&snapStr()!==curSave.snap;
-function markSaved(name){curSave={name,snap:snapStr()};}
+function markSaved(name){curSave={name,snap:snapStr()};titleHidden=false;updTitle();}
+let titleHidden=false;
+function curItem(){return curSave?loadSaves().find(x=>x.name===curSave.name):null;}
+function updTitle(){const T=$('scTitle'),it=curItem(),on=!!it&&!titleHidden;T.hidden=!on;$('stage').classList.toggle('hasTitle',on);if(!on)return;T.querySelector('b').textContent=it.name;T.querySelector('small').textContent=it.note||'';}
+function editSave(fn){const a=loadSaves(),i=a.findIndex(x=>x.name===curSave.name);if(i<0)return;fn(a[i],a);storeSaves(a);updTitle();}
+function pickTopic(cur,done){
+ const ts=[...new Set(loadSaves().map(x=>x.topic).filter(Boolean))];
+ ask('לאיזה נושא שיעור לשייך?',[...ts.map(t=>({t:(t===cur?'✓ ':'')+'📁 '+t,fn:()=>done(t)})),
+  {t:'➕ נושא חדש',fn:()=>{const t=(prompt('שם הנושא (למשל: פניות שמאלה):')||'').trim();if(t)done(t);}},
+  {t:'בלי נושא (כללי)',fn:()=>done('')}]);
+}
+$('scTitleX').onclick=e=>{e.stopPropagation();titleHidden=true;updTitle();};
+$('scTitle').onclick=()=>{if(!curSave)return;const it=curItem();if(!it)return;
+ ask('כותרת התרחיש',[
+  {t:'✏️ שנה שם',fn:()=>{const n=(prompt('שם חדש:',it.name)||'').trim();if(!n||n===it.name)return;if(loadSaves().some(x=>x.name===n)){alert('כבר יש תרחיש בשם הזה');return;}editSave(x=>{x.name=n;});curSave.name=n;updTitle();}},
+  {t:'📝 שורת הסבר',sub:it.note?it.note:'מה נכון לעשות בתרחיש',fn:()=>{const n=prompt('שורת הסבר מתחת לכותרת (אפשר להשאיר ריק):',it.note||'');if(n===null)return;editSave(x=>{x.note=n.trim();});}},
+  {t:'📁 נושא: '+(it.topic||'כללי'),sub:'לחיצה משנה נושא',fn:()=>pickTopic(it.topic||'',t=>editSave(x=>{x.topic=t;}))}]);
+};
 function overwriteSave(){
- const a=loadSaves(),i=a.findIndex(x=>x.name===curSave.name),item={name:curSave.name,date:Date.now(),data:snapshot()};
+ const a=loadSaves(),i=a.findIndex(x=>x.name===curSave.name),item={...(i>=0?a[i]:{}),name:curSave.name,date:Date.now(),data:snapshot()};
  if(i>=0)a[i]=item;else a.unshift(item);
  if(storeSaves(a)){markSaved(item.name);setHint(`השינויים בתרחיש "${item.name}" נשמרו`);return true;}return false;
 }
@@ -2954,18 +2980,26 @@ function saveScenario(){
  }
  saveNew();
 }
-function saveNew(){
+function saveNew(done){
  const name=(prompt('שם לתרחיש:',SC_NAME[scene.name]+' '+new Date().toLocaleDateString('he-IL'))||'').trim();
- if(!name)return;
- const a=loadSaves(),i=a.findIndex(x=>x.name===name),item={name,date:Date.now(),data:snapshot()};
- if(i>=0){if(!confirm(`כבר יש תרחיש בשם "${name}". להחליף אותו?`))return;a[i]=item;}else a.unshift(item);
- if(storeSaves(a)){markSaved(name);setHint(`התרחיש "${name}" נשמר`);return true;}return false;
+ if(!name)return false;
+ const a0=loadSaves();if(a0.some(x=>x.name===name)&&!confirm(`כבר יש תרחיש בשם "${name}". להחליף אותו?`))return false;
+ const data=snapshot();
+ pickTopic('',topic=>{
+  const a=loadSaves(),i=a.findIndex(x=>x.name===name),item={name,topic,note:i>=0?(a[i].note||''):'',date:Date.now(),data};
+  if(i>=0)a[i]=item;else a.unshift(item);
+  if(storeSaves(a)){markSaved(name);setHint(`התרחיש "${name}" נשמר${topic?' בנושא '+topic:''}`);if(typeof done==='function')done();}
+ });
+ return true;
 }
 let delArmed=null;
 function openSaves(){
  closePops();const P=$('savePanel'),L=$('saveList'),a=loadSaves();L.innerHTML='';
  if(!a.length)L.innerHTML='<div class="sEmpty">עוד אין תרחישים שמורים. שומרים דרך ☰ עוד ← 💾 שמור תרחיש</div>';
- a.forEach((it,i)=>{
+ const groups={};a.forEach(it=>{(groups[it.topic||'']=groups[it.topic||'']||[]).push(it);});
+ const keys=Object.keys(groups).sort((x,y)=>x===''?1:y===''?-1:x.localeCompare(y,'he'));
+ for(const k of keys){if(keys.length>1||k){const h=document.createElement('div');h.className='sTopic';h.innerHTML='<span></span><span></span>';h.children[0].textContent='📁 '+(k||'כללי');h.children[1].textContent=groups[k].length;L.appendChild(h);}
+ groups[k].forEach(it=>{
   const row=document.createElement('div');row.className='sRow';
   const o=document.createElement('button');o.className='sOpen';o.innerHTML=`<b></b><small>${SC_NAME[it.data.scene]||''} · ${new Date(it.date).toLocaleDateString('he-IL')}</small>`;o.querySelector('b').textContent=it.name;
   o.onclick=()=>{P.classList.remove('open');guardLeave(()=>{if(restore(it.data)){markSaved(it.name);setHint(`נפתח: ${it.name}`);}});};
@@ -2973,7 +3007,7 @@ function openSaves(){
   d.onclick=()=>{if(delArmed!==it.name){delArmed=it.name;d.textContent='בטוח?';setTimeout(()=>{if(delArmed===it.name){delArmed=null;d.textContent='🗑';}},2500);return;}
    delArmed=null;storeSaves(loadSaves().filter(x=>x.name!==it.name));openSaves();setHint('התרחיש נמחק');};
   row.append(o,d);L.appendChild(row);
- });
+ });}
  P.classList.add('open');
 }
 $('saveBtn').onclick=saveScenario;
@@ -3283,7 +3317,7 @@ function loadScene(name){
  if(st){cars=st.cars;strokes=st.strokes;cars.forEach(c=>gCars.appendChild(c.el));strokes.forEach(s=>gPen.appendChild(s.el));}
  else{cars=[];strokes=[];scene.init();}
  sceneMenu.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.scene===name));
- view=homeView();applyView();
+ view=homeView();applyView();updTitle();
  if(!hist.busy){hist.stack=[];}
  buildTray();renderAll();
 }
@@ -3297,7 +3331,7 @@ function startFree(){
  const fresh=()=>{freshPage();setHint('📄 כביש חופשי חדש · לחץ על 🖌 בנייה כדי לצייר כביש');};
  if(!has||(curSave&&!dirty())){fresh();return;}
  ask('מה לעשות עם מה שציירת בכביש החופשי?',[
-  {t:'💾 שמור בתרחישים שלי',sub:'ואז מתחילים דף נקי',fn:()=>{if(saveNew())fresh();}},
+  {t:'💾 שמור בתרחישים שלי',sub:'ואז מתחילים דף נקי',fn:()=>saveNew(fresh)},
   {t:'🗑 מחק והתחל חדש',fn:fresh}]);
 }
 
