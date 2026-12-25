@@ -27,6 +27,11 @@ button:focus-visible{outline:3px solid #ffd54f;outline-offset:2px}
 .sw.on{border-color:#fff}
 #penTools,#buildTools{display:none;padding:4px 8px;background:#1c2620;border-radius:14px}
 #buildTools button{min-height:40px;padding:4px 10px;font-size:14px}
+#buildTools button[data-grp]{background:#2b3a31;font-weight:700}
+#buildTools button[data-grp].on{background:#2e7d32;color:#fff}
+#buildTools .bsep{width:2px;align-self:stretch;background:#ffffff30;margin:2px 4px}
+#buildTools button[data-g]{display:none}
+#buildTools button[data-g].show{display:inline-flex}
 #more{margin-inline-start:auto}
 .pop{display:none;position:absolute;top:100%;background:#1c2620;border-radius:14px;padding:8px;flex-direction:column;gap:6px;min-width:240px;box-shadow:0 8px 30px #0008}
 .pop button{text-align:start;width:100%}
@@ -155,7 +160,10 @@ svg,#tray,#tray *{-webkit-touch-callout:none}
   <button id="pen">✏️<span class="t"> עט</span></button>
   <div class="grp" id="penTools"></div>
   <div class="grp" id="buildTools">
-   <button data-tool="road">🛣<span class="t"> כביש</span></button><button data-tool="solid">━<span class="t"> קו רציף</span></button><button data-tool="dashed">┅<span class="t"> מקווקו</span></button><button data-tool="island">▬<span class="t"> שטח הפרדה</span></button><button data-tool="area">▭<span class="t"> משטח</span></button><button data-tool="xwalk">▦<span class="t"> מעבר חציה</span></button><button data-tool="stop">▌<span class="t"> קו עצירה</span></button><button data-tool="arrow">⬆<span class="t"> חץ</span></button><button data-tool="rb">⭕<span class="t"> כיכר</span></button><button data-tool="isle">🌿<span class="t"> אי תנועה</span></button>
+   <button data-grp="build">🛣<span class="t"> כביש ומבנה</span></button><button data-grp="lines">━<span class="t"> קווים</span></button><button data-grp="marks">▦<span class="t"> סימונים</span></button><span class="bsep"></span>
+   <button data-g="build" data-tool="road">🛣<span class="t"> כביש</span></button><button data-g="build" data-tool="rb">⭕<span class="t"> כיכר</span></button><button data-g="build" data-tool="isle">🌿<span class="t"> אי תנועה</span></button><button data-g="build" data-tool="island">▬<span class="t"> שטח הפרדה</span></button><button data-g="build" data-tool="area">▭<span class="t"> משטח</span></button>
+   <button data-g="lines" data-tool="solid">━<span class="t"> קו רציף</span></button><button data-g="lines" data-tool="dashed">┅<span class="t"> קו קטעים</span></button><button data-g="lines" data-tool="rects">▬ ▬<span class="t"> קו מלבנים</span></button><button data-g="lines" data-tool="soliddash">━┅<span class="t"> רציף + קטעים</span></button><button data-g="lines" data-tool="double">═<span class="t"> רציף כפול</span></button>
+   <button data-g="marks" data-tool="xwalk">▦<span class="t"> מעבר חצייה</span></button><button data-g="marks" data-tool="stop">▌<span class="t"> קו עצירה</span></button><button data-g="marks" data-tool="arrow">⬆<span class="t"> חץ</span></button>
   </div>
   <button id="danger">⚠️<span class="t"> סכנה</span></button>
   <button id="safe">✔<span class="t"> נכון</span></button>
@@ -238,7 +246,7 @@ const svg=document.getElementById('svg');
 const $=id=>document.getElementById(id);
 const C=600,SW=22,SPEED=170;
 const COLORS=['#e53935','#1e88e5','#fdd835','#8e24aa','#fb8c00','#f5f5f5','#00acc1'];
-const DIM={car:{w:32,l:58},learner:{w:32,l:58},moto:{w:16,l:40},bus:{w:36,l:100}};
+const DIM={car:{w:38,l:84},learner:{w:38,l:84},moto:{w:18,l:50},bus:{w:40,l:130}};
 const VEH=[{type:'learner',color:'#f5f5f5',name:'רכב לימוד'},{type:'car',color:'#e53935',name:'רכב'},{type:'car',color:'#1e88e5',name:'רכב'},{type:'car',color:'#fdd835',name:'רכב'},{type:'moto',color:'#fb8c00',name:'אופנוע'},{type:'bus',color:'#2e7d32',name:'אוטובוס'}];
 const PENS=['#ff1744','#2979ff','#ffeb3b','#111111','#ffffff'];
 const rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
@@ -1243,7 +1251,7 @@ const FREE={
  },
  stopAt(Y,k,dY){const sg=Y.path.seg;if(k==='merge')return Y._L[sg.merge]-4;if(sg.ctl&&sg.ringStart==null)return Y._L[sg.give];if(sg.ringStart!=null&&k===0)return Y._L[sg.give];if(sg.ringStart!=null&&k===1)return Y._L[sg.lcStart]-5;return dY-45;},
  mustStop(c){const k=c.path.seg.ctl;return !!k&&!this.lightOn(k)&&this.signs[k]==='stop';},
- init(){this.blinks=[];this.isles=[];this.rbs=[];this.signs={};this.lights={};this.ctl={};this.dual={};$('rbPanel').classList.remove('open');this.roads=[prepRoad({id:++uid,pts:straighten([{x:C-1300,y:C},{x:C+1300,y:C}],null),n:1,type:'two'})];redrawFree();this.drawMarks();}
+ init(){this.blinks=[];this.isles=[];this.rbs=[];this.signs={};this.lights={};this.ctl={};this.dual={};$('rbPanel').classList.remove('open');this.roads=[];redrawFree();this.drawMarks();}
 };
 /* ---------- כיכר גמישה בכביש החופשי ---------- */
 // מחבר את הכבישים לכיכר: כביש שעובר דרכה מתפצל, וקצה שנכנס אליה מתיישר לכיוון המרכז
@@ -1528,11 +1536,16 @@ function acrossGeom(m){
  if(m.type==='stop'&&r.type!=='two')return {r,o0:-h,o1:h};
  return {r,o0,o1};
 }
+// קו מקביל במרחק d (חיובי = לצד הנורמל השמאלי של כיוון הציור)
+function offPts(P,d){return P.map((q,i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],l=Math.hypot(b.x-a.x,b.y-a.y)||1;return {x:q.x-(b.y-a.y)/l*d,y:q.y+(b.x-a.x)/l*d};});}
 function drawFreeMark(parent,m){
  const g=el('g',{class:'fmark','data-id':m.id},parent),P=a=>a.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ');
  if(m.type==='arrow'){const r=FREE.roads.find(x=>x.id===m.rid);if(!r)return;const q=roadAt(r,m.s,m.o),a=el('g',{transform:`translate(${q.x} ${q.y}) rotate(${headingOf(q.tx*m.dir,q.ty*m.dir)})`},g);el('rect',{x:-24,y:-28,width:48,height:56,fill:'transparent'},a);arrowGlyph(a,m.set);return;}
  if(m.type==='solid')el('polyline',{points:P(m.pts),fill:'none',stroke:'#fff','stroke-width':6,'stroke-linejoin':'round'},g);
  else if(m.type==='dashed')el('polyline',{points:P(m.pts),fill:'none',stroke:'#fff','stroke-width':4,'stroke-dasharray':'26 20'},g);
+ else if(m.type==='rects')el('polyline',{points:P(m.pts),fill:'none',stroke:'#fff','stroke-width':8,'stroke-dasharray':'20 12'},g);
+ else if(m.type==='double'){for(const d of [-5,5])el('polyline',{points:P(offPts(m.pts,d)),fill:'none',stroke:'#fff','stroke-width':4,'stroke-linejoin':'round'},g);}
+ else if(m.type==='soliddash'){const sd=m.flip?-1:1;el('polyline',{points:P(offPts(m.pts,5*sd)),fill:'none',stroke:'#fff','stroke-width':4,'stroke-linejoin':'round'},g);el('polyline',{points:P(offPts(m.pts,-5*sd)),fill:'none',stroke:'#fff','stroke-width':4,'stroke-dasharray':'26 20'},g);}
  else if(m.type==='island'){
   el('polyline',{points:P(m.pts),fill:'none',stroke:'#fff','stroke-width':18,'stroke-linecap':'round','stroke-linejoin':'round'},g);
   el('polyline',{points:P(m.pts),fill:'none',stroke:'#d32f2f','stroke-width':12,'stroke-linecap':'round','stroke-linejoin':'round','stroke-dasharray':'14 14'},g);
@@ -1557,9 +1570,12 @@ function markAt(p){
  }
  return null;
 }
-const TOOL_NAME={isle:'אי תנועה',arrow:'חץ',rb:'כיכר',road:'כביש',solid:'קו רציף',dashed:'קו מקווקו',island:'שטח הפרדה',area:'משטח',xwalk:'מעבר חציה',stop:'קו עצירה'};
-function setTool(t){FREE.tool=t;$('buildTools').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));setHint('🖌 '+TOOL_NAME[t]+': צייר באצבע · לחיצה על משהו שציירת מוחקת אותו');}
-$('buildTools').querySelectorAll('button').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+const TOOL_GRP={road:'build',rb:'build',isle:'build',island:'build',area:'build',solid:'lines',dashed:'lines',rects:'lines',soliddash:'lines',double:'lines',xwalk:'marks',stop:'marks',arrow:'marks'};
+const TOOL_NAME={isle:'אי תנועה',arrow:'חץ',rb:'כיכר',road:'כביש',solid:'קו רציף',dashed:'קו קטעים',rects:'קו מלבנים',soliddash:'קו רציף + קטעים',double:'קו רציף כפול',island:'שטח הפרדה',area:'משטח',xwalk:'מעבר חציה',stop:'קו עצירה'};
+function showGrp(g){$('buildTools').querySelectorAll('[data-grp]').forEach(b=>b.classList.toggle('on',b.dataset.grp===g));$('buildTools').querySelectorAll('[data-g]').forEach(b=>b.classList.toggle('show',b.dataset.g===g));}
+function setTool(t){FREE.tool=t;showGrp(TOOL_GRP[t]||'build');$('buildTools').querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));setHint('🖌 '+TOOL_NAME[t]+': צייר באצבע · לחיצה על משהו שציירת מוחקת אותו');}
+$('buildTools').querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+$('buildTools').querySelectorAll('[data-grp]').forEach(b=>b.onclick=()=>{const g=b.dataset.grp,first=$('buildTools').querySelector(`[data-g="${g}"]`);if(TOOL_GRP[FREE.tool]===g)showGrp(g);else setTool(first.dataset.tool);});
 // סימון חדש מתוך ציור
 function makeMark(tool,raw){
  const onR=raw.filter(p=>FREE.roadAtPoint(p)).length/raw.length;
@@ -1727,10 +1743,11 @@ function vehicleShape(g,type,color,full=true){
   vehLights(g,hw,hl,6);
   for(const sx of [-1,1])for(const sy of [-1,1])el('rect',{x:sx>0?hw-3:-hw-1,y:sy*(hl*0.62)-5,width:4,height:10,rx:1.5,fill:'#151515'},g); // גלגלים מציצים
   el('path',{d:carBody(hw,hl),fill:color,stroke:'#00000080','stroke-width':1.4},g);
-  el('path',{d:`M ${-hw+3} ${-hl+12} L ${-hw+3} ${hl-8} M ${hw-3} ${-hl+12} L ${hw-3} ${hl-8}`,stroke:'#ffffff30','stroke-width':1.6,fill:'none'},g); // קווי מתאר צד
-  el('path',{d:`M ${-hw+4} ${-hl*0.34} Q 0 ${-hl*0.52} ${hw-4} ${-hl*0.34} L ${hw-5.5} ${-hl*0.12} Q 0 ${-hl*0.22} ${-hw+5.5} ${-hl*0.12} Z`,fill:'#1b2633'},g); // שמשה קדמית
+  el('path',{d:`M ${-hw*0.45} ${-hl+6} Q 0 ${-hl+3} ${hw*0.45} ${-hl+6}`,stroke:'#ffffff40','stroke-width':1.4,fill:'none'},g); // קו מכסה מנוע
+  el('path',{d:`M ${-hw+4} ${-hl*0.38} Q 0 ${-hl*0.5} ${hw-4} ${-hl*0.38} L ${hw-6} ${-hl*0.1} Q 0 ${-hl*0.17} ${-hw+6} ${-hl*0.1} Z`,fill:'#1b2633'},g); // שמשה קדמית
   el('path',{d:`M ${-hw+5.5} ${hl*0.44} Q 0 ${hl*0.38} ${hw-5.5} ${hl*0.44} L ${hw-4.5} ${hl*0.62} Q 0 ${hl*0.68} ${-hw+4.5} ${hl*0.62} Z`,fill:'#1b2633'},g); // שמשה אחורית
-  el('rect',{x:-hw+5.5,y:-hl*0.12,width:w-11,height:hl*0.56,rx:3,fill:'#ffffff26'},g); // גג
+  el('rect',{x:-hw+6,y:-hl*0.1,width:w-12,height:hl*0.52,rx:4,fill:'#ffffff26'},g); // גג
+  for(const sx of [-1,1])el('path',{d:`M ${sx*(hw-2.5)} ${-hl*0.33} L ${sx*(hw-5.5)} ${-hl*0.12} L ${sx*(hw-5.5)} ${hl*0.4} L ${sx*(hw-2.5)} ${hl*0.5} Z`,fill:'#1b2633',opacity:.85},g); // חלונות צד
   el('rect',{x:-hw+7,y:-hl*0.08,width:4,height:hl*0.45,rx:2,fill:'#ffffff30'},g); // הברקה
   for(const sx of [-1,1])el('ellipse',{cx:sx*(hw+1.6),cy:-hl*0.3,rx:2.4,ry:1.6,fill:color,stroke:'#0008','stroke-width':.8},g); // מראות
   for(const sx of [-1,1]){el('rect',{x:sx>0?hw-8.5:-hw+2.5,y:-hl+1,width:6,height:3,rx:1.4,fill:'#fff8d0'},g);el('rect',{x:sx>0?hw-8:-hw+2,y:hl-3.2,width:6,height:2.4,rx:1,fill:'#e53935'},g);}
@@ -1832,7 +1849,7 @@ function segX(p1,p2,q1,q2){const d=(p2.x-p1.x)*(q2.y-q1.y)-(p2.y-p1.y)*(q2.x-q1.
  return t>=0&&t<=1&&u>=0&&u<=1?{x:p1.x+t*(p2.x-p1.x),y:p1.y+t*(p2.y-p1.y)}:null;}
 // כל הקווים שאסור לחצות בסצנה הנוכחית
 function solidLines(){
- if(scene===FREE)return [...FREE.marks.filter(m=>m.type==='solid'||m.type==='island').map(m=>m.pts),...FREE.isles.filter(is=>is.geo).map(is=>[...is.geo.pts,is.geo.pts[0]])];
+ if(scene===FREE)return [...FREE.marks.filter(m=>m.type==='solid'||m.type==='island'||m.type==='double').map(m=>m.pts),...FREE.marks.filter(m=>m.type==='soliddash').map(m=>Object.assign(m.pts.slice(),{side:m.flip?-1:1})),...FREE.isles.filter(is=>is.geo).map(is=>[...is.geo.pts,is.geo.pts[0]])];
  if(scene===TJ){
   const out=[],G=TJ.geo(),md=TJ.median();
   if(md==='line'||md==='island')TJ.medSegs(G,true).forEach(([a,b])=>out.push([{x:a,y:C},{x:b,y:C}]));
@@ -1844,7 +1861,7 @@ function solidLines(){
 }
 function lineViolation(path){
  const lines=solidLines();if(!lines.length||!path)return null;
- for(let i=1;i<path.length;i++)for(const L of lines)for(let j=1;j<L.length;j++){const x=segX(path[i-1],path[i],L[j-1],L[j]);if(x)return {k:i,pt:x};}
+ for(let i=1;i<path.length;i++)for(const L of lines)for(let j=1;j<L.length;j++){const x=segX(path[i-1],path[i],L[j-1],L[j]);if(x){if(L.side){const a=L[j-1],b=L[j],p0=path[Math.max(0,i-3)],cr=(b.x-a.x)*(p0.y-a.y)-(b.y-a.y)*(p0.x-a.x);if(Math.sign(cr)!==L.side)continue;}return {k:i,pt:x};}}
  return null;
 }
 function renderPaths(){
@@ -2133,7 +2150,8 @@ function resetAnim(){
 
 /* ---------- תצוגה: זום והזזה ---------- */
 let view={...scene.home};
-function homeView(){const h={...scene.home},k=scene.phone||1,Z=0.72;h.x+=h.w*(1-Z)/2;h.y+=h.w*(1-Z)/2;h.w*=Z;if(svg.clientHeight>svg.clientWidth*1.2&&k<1){h.x+=h.w*(1-k)/2;h.y+=h.w*(1-k)/2-40;h.w*=k;}return h;}
+function homeView(){const h={...scene.home},k=scene.phone||1,Z=0.4;h.x+=h.w*(1-Z)/2;h.y+=h.w*(1-Z)/2;h.w*=Z;
+ if(scene===FREE&&FREE.roads.length){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const r of FREE.roads)for(const q of r.pts){x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x);y1=Math.max(y1,q.y);}const w=Math.min(h.w,Math.max(420,Math.max(x1-x0,y1-y0)+160));h.x=(x0+x1)/2-w/2;h.y=(y0+y1)/2-w/2;h.w=w;}if(svg.clientHeight>svg.clientWidth*1.2&&k<1){h.x+=h.w*(1-k)/2;h.y+=h.w*(1-k)/2-40;h.w*=k;}return h;}
 function applyView(){svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.w}`);}
 function svgPt(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());return {x:q.x,y:q.y};}
 function zoomAt(client,factor){
@@ -2390,7 +2408,7 @@ function buildTray(){
  disarm();
  tray.innerHTML='<span class="tl">גרור לנתיב:</span>';curTab='veh';
  for(const v of VEH){
-  const ic=el('svg',{width:32,height:56,viewBox:v.type==='bus'?'-22 -54 44 108':v.type==='moto'?'-14 -25 28 50':'-20 -34 40 68'});vehicleShape(el('g',{},ic),v.type,v.color,false);
+  const ic=el('svg',{width:32,height:56,viewBox:v.type==='bus'?'-24 -70 48 140':v.type==='moto'?'-14 -30 28 60':'-23 -46 46 92'});vehicleShape(el('g',{},ic),v.type,v.color,false);
   let ghost=null;
   trayItem(ic,`גרור ${v.name} לנתיב`,
    p=>{ghost=el('g',{opacity:.85},gGhost);vehicleShape(ghost,v.type,v.color,false);ghost.setAttribute('transform',`translate(${p.x} ${p.y})`);},
@@ -2482,7 +2500,7 @@ function showDel(e,action,route,dual,park){
  parkAction=park?park.fn:null;$('parkBubble').style.display=park?'':'none';if(park)$('parkBubble').textContent=park.on?'▶ סע':'🅿 חונה';
  const b=$('bubbles'),r=$('stage').getBoundingClientRect();
  routeAction=route||null;$('routeBubble').style.display=route?'':'none';
- dualAction=dual?dual.fn:null;$('dualBubble').style.display=dual?'':'none';if(dual)$('dualBubble').textContent=dual.on?'⇆ רק צד אחד':'⇆ שני הצדדים';
+ dualAction=dual?dual.fn:null;$('dualBubble').style.display=dual?'':'none';if(dual)$('dualBubble').textContent=dual.txt||(dual.on?'⇆ רק צד אחד':'⇆ שני הצדדים');
  b.style.left=Math.max(50,Math.min(r.width-50,e.clientX-r.left))+'px';b.style.top=Math.max(50,e.clientY-r.top)+'px';
  delAction=action;b.classList.add('open');clearTimeout(delTimer);delTimer=setTimeout(hideDel,4000);
 }
@@ -2664,7 +2682,7 @@ function endRStroke(p,ev){
  if(FREE.tool==='arrow'){arrowTap(len<25?p:S.pts[0]);return;}
  if(FREE.tool==='rb'){placeRb(len<25?[p]:S.pts);return;}
  if(len<25){
-  const m=markAt(p);if(m){showDel(ev,()=>{FREE.marks=FREE.marks.filter(x=>x!==m);FREE.drawMarks();cars.forEach(refreshPath);renderAll();setHint(TOOL_NAME[m.type]+' הוסר');});return;}
+  const m=markAt(p);if(m){showDel(ev,()=>{FREE.marks=FREE.marks.filter(x=>x!==m);FREE.drawMarks();cars.forEach(refreshPath);renderAll();setHint(TOOL_NAME[m.type]+' הוסר');},null,m.type==='soliddash'?{txt:'⇆ הפוך צד',fn:()=>{m.flip=!m.flip;FREE.drawMarks();cars.forEach(refreshPath);renderAll();setHint('הקו הרציף עבר לצד השני');}}:null);return;}
   const h=FREE.roadAtPoint(p);if(h)openDraw({edit:h.r});return;
  }
  if(FREE.tool!=='road'&&FREE.tool!=='area'){makeMark(FREE.tool,S.pts);return;}
@@ -2929,7 +2947,7 @@ function saveNew(){
  if(!name)return;
  const a=loadSaves(),i=a.findIndex(x=>x.name===name),item={name,date:Date.now(),data:snapshot()};
  if(i>=0){if(!confirm(`כבר יש תרחיש בשם "${name}". להחליף אותו?`))return;a[i]=item;}else a.unshift(item);
- if(storeSaves(a)){markSaved(name);setHint(`התרחיש "${name}" נשמר`);}
+ if(storeSaves(a)){markSaved(name);setHint(`התרחיש "${name}" נשמר`);return true;}return false;
 }
 let delArmed=null;
 function openSaves(){
@@ -3257,7 +3275,19 @@ function loadScene(name){
  if(!hist.busy){hist.stack=[];}
  buildTray();renderAll();
 }
-sceneMenu.querySelectorAll('button').forEach(b=>b.onclick=()=>{closePops();if(b.dataset.scene!==scene.name)guardLeave(()=>{curSave=null;loadScene(b.dataset.scene);});});
+sceneMenu.querySelectorAll('button').forEach(b=>b.onclick=()=>{closePops();
+ if(b.dataset.scene==='free'){guardLeave(startFree);return;}
+ if(b.dataset.scene!==scene.name)guardLeave(()=>{curSave=null;loadScene(b.dataset.scene);});});
+// כביש חופשי תמיד מתחיל נקי. אם יש עבודה שלא נשמרה – שואלים: לשמור בתרחישים שלי או למחוק
+function startFree(){
+ if(scene!==FREE){curSave=null;loadScene('free');}
+ const has=FREE.roads.length||cars.length||strokes.length||FREE.marks.length||FREE.rbs.length||FREE.isles.length;
+ const fresh=()=>{freshPage();setHint('📄 כביש חופשי חדש · לחץ על 🖌 בנייה כדי לצייר כביש');};
+ if(!has||(curSave&&!dirty())){fresh();return;}
+ ask('מה לעשות עם מה שציירת בכביש החופשי?',[
+  {t:'💾 שמור בתרחישים שלי',sub:'ואז מתחילים דף נקי',fn:()=>{if(saveNew())fresh();}},
+  {t:'🗑 מחק והתחל חדש',fn:fresh}]);
+}
 
 scene=null;
 loadScene('round');
