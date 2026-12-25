@@ -2855,6 +2855,7 @@ $('freshFree').onclick=()=>{
  guardLeave(freshPage);};
 function freshPage(){curSave=null;
  if(FREE.draft)closeDraw();
+ gHL.innerHTML='';if(typeof gGhost!=='undefined')gGhost.innerHTML='';gTargets.innerHTML='';gBoom.innerHTML='';if(typeof rstroke!=='undefined'&&rstroke&&rstroke.el){rstroke.el.remove();rstroke=null;}hideDel();
  $('clear').onclick();
  Object.assign(FREE,{roads:[],rbs:[],bays:[],marks:[],blinks:[],isles:[],signs:{},lights:{},ctl:{},dual:{},rbSel:null});
  gScene.innerHTML='';FREE.draw();FREE.drawMarks();renderAll();closePops();setHint('📄 דף חדש · לחץ על 🖌 בנייה כדי לצייר כביש');
