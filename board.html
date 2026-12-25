@@ -1900,6 +1900,18 @@ function renderTargets(){
 const PSPEED=55,PED_FAR=230; // עד כמה רחוק מהכביש אפשר להעמיד הולך רגל
 function pedPos(p,u=p._u??p.u){return TJ.xy(p.a,TJ.cross[p.a],u);}
 function pedHeading(p){const v={E:{x:0,y:-1},W:{x:0,y:1},S:{x:1,y:0},N:{x:-1,y:0}}[p.a];return headingOf(v.x*p.dir,v.y*p.dir);}
+// הולך רגל במבט מלמעלה: ראש עם שיער, כתפיים, ידיים ורגליים בצעד (פונה למעלה)
+function pedFig(g,shirt='#7e57c2'){
+ const f=el('g',{transform:'scale(1.3)'},g);
+ el('ellipse',{cx:1,cy:2,rx:11,ry:9,fill:'#00000035'},f);
+ el('ellipse',{cx:-3.6,cy:-8,rx:2.6,ry:4.2,fill:'#263238'},f);       // רגל קדימה
+ el('ellipse',{cx:3.6,cy:7,rx:2.6,ry:4.2,fill:'#263238'},f);         // רגל אחורה
+ el('ellipse',{cx:-11,cy:3.5,rx:2.4,ry:5,fill:shirt,stroke:'#0006','stroke-width':.8},f);el('circle',{cx:-11.2,cy:8,r:2,fill:'#f2c094'},f); // יד אחורה
+ el('ellipse',{cx:11,cy:-3.5,rx:2.4,ry:5,fill:shirt,stroke:'#0006','stroke-width':.8},f);el('circle',{cx:11.2,cy:-8,r:2,fill:'#f2c094'},f);  // יד קדימה
+ el('rect',{x:-10,y:-5,width:20,height:10,rx:5,fill:shirt,stroke:'#0007','stroke-width':1},f);  // כתפיים
+ el('circle',{r:5.2,fill:'#f2c094',stroke:'#5d4037','stroke-width':.9},f);                       // ראש
+ el('path',{d:'M -5.2 0.3 A 5.2 5.2 0 0 0 5.2 0.3 Q 0 -2.2 -5.2 0.3 Z',fill:'#4e342e'},f);       // שיער מאחור
+}
 function renderPeds(){
  gPeds.innerHTML='';
  if(scene!==TJ)return;
@@ -1907,9 +1919,8 @@ function renderPeds(){
  for(const p of TJ.peds){
   const q=pedPos(p),g=el('g',{class:'ped','data-id':p.id,transform:`translate(${q.x} ${q.y}) rotate(${pedHeading(p)+(p._fall?80:0)})`,style:'cursor:grab'},gPeds);
   el('circle',{r:22,fill:'transparent'},g);
-  el('ellipse',{rx:11,ry:6,fill:p._fall?'#b71c1c':'#7e57c2',stroke:'#311b92','stroke-width':1.5},g);
-  el('circle',{r:5.5,cy:0,fill:'#f2c094',stroke:'#5d4037','stroke-width':1.2},g);
-  if(!anim)el('path',{d:'M -5 -12 L 0 -20 L 5 -12 Z',fill:'#fff',stroke:'#311b92','stroke-width':1.2},g);
+  pedFig(g,p._fall?'#b71c1c':'#7e57c2');
+  if(!anim)el('path',{d:'M -5 -19 L 0 -27 L 5 -19 Z',fill:'#fff',stroke:'#311b92','stroke-width':1.2},g);
   p.el=g;
  }
 }
@@ -2431,8 +2442,8 @@ function buildTray(){
   trayItem(`<svg width="36" height="44" viewBox="-18 -22 36 44"><rect x="-17" y="-21" width="34" height="42" rx="4" fill="#4b5056"/>${[-15,-5,5,15].map(y=>`<rect x="-12" y="${y-3}" width="24" height="6" fill="#fff"/>`).join('')}</svg>`,'גרור מעבר חציה לכביש',
    p=>{},p=>{gGhost.innerHTML='';const a=TJ.armOf(p);if(a&&onRoad(p))TJ.drawCross(gGhost,a,TJ.crossClamp(a,TJ.armDist(a,p)),true);},
    (p,ok)=>{gGhost.innerHTML='';const a=TJ.armOf(p);if(ok&&a&&onRoad(p)){TJ.cross[a]=TJ.crossClamp(a,TJ.armDist(a,p));TJ.drawMarks();renderAll();setHint('מעבר חציה הוצב · גרור הולך רגל אליו');}else if(ok)setHint('שחרר את מעבר החציה על אחד הכבישים');});
-  trayItem(`<svg width="30" height="44" viewBox="-15 -22 30 44"><ellipse rx="12" ry="7" fill="#7e57c2" stroke="#311b92" stroke-width="1.5"/><circle r="6" fill="#f2c094" stroke="#5d4037" stroke-width="1.2"/></svg>`,'גרור הולך רגל למעבר חציה',
-   p=>{},p=>{gGhost.innerHTML='';const g=el('g',{transform:`translate(${p.x} ${p.y})`,opacity:.8},gGhost);el('ellipse',{rx:11,ry:6,fill:'#7e57c2'},g);el('circle',{r:5.5,fill:'#f2c094'},g);},
+  trayItem((()=>{const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.setAttribute('width',34);sv.setAttribute('height',44);sv.setAttribute('viewBox','-18 -20 36 40');pedFig(sv);return sv.outerHTML;})(),'גרור הולך רגל למעבר חציה',
+   p=>{},p=>{gGhost.innerHTML='';const g=el('g',{transform:`translate(${p.x} ${p.y})`,opacity:.8},gGhost);pedFig(g);},
    (p,ok)=>{gGhost.innerHTML='';if(!ok)return;const r=nearestCross(p);if(!r){setHint('קודם הצב מעבר חציה, ואז גרור אליו הולך רגל');return;}
     const mid=(TJ.loO(r.a)+TJ.hiO(r.a))/2;TJ.peds.push({id:++uid,a:r.a,u:r.u,dir:r.u<mid?1:-1});renderAll();setHint('לחיצה על הולך הרגל הופכת את כיוון ההליכה · גרירה משנה את המרחק שלו מהכביש');});
  }
